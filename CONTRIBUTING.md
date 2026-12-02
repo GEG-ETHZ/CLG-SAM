@@ -1,0 +1,99 @@
+# Contributing to CLG-SAM
+
+This page is for people who change the code. To use CLG-SAM, see the [README](README.md).
+
+## Set up
+
+You need [uv](https://docs.astral.sh/uv/), [just](https://just.systems) (`brew install just`) and a stable Rust toolchain. Run everything in the `CLG-SAM/` folder of the flexgeo repository.
+
+```bash
+just setup        # uv sync (builds the Rust engine), approves direnv, installs the git hooks
+```
+
+Run `just setup` once per clone, and again after you move or rename the folder: the environment and the git hooks store absolute paths.
+
+With [direnv](https://direnv.net), the environment activates when you `cd` into the folder, and `python` and `CLG-SAM` work without `uv run`.
+
+## Checks
+
+```bash
+just check        # format, lint, type-check, test (or one at a time: just fmt | lint | typecheck | test)
+```
+
+`just check` covers both languages: ruff, mypy and pytest for Python; rustfmt, clippy (warnings are errors) and `cargo test` for the Rust engine. The Rust checks need the two toolchain components once: `rustup component add rustfmt clippy`. Rust lines follow the same 110-character limit as Python (`engines/rust_engine/rustfmt.toml`).
+
+The git hooks run ruff on every commit, and mypy and pytest on every push. They block direct commits to `main` and `develop`. The full test suite takes about 4 minutes. CI (`.github/workflows/ci.yml` at the repository root) runs the same checks on every pull request.
+
+## Names and units
+
+- Ruff checks the naming rules (pep8-naming) with no exceptions.
+- Every physical or numerical quantity has a descriptive name, in Python and in Rust alike: `solid_temperature`, not `T_s`; `pressure`, not `p`; `density`, not `rho`. Loop indices (`i`, `j`), plot handles (`fig`, `ax`) and file handles may stay short. The table "Symbols in the code" in docs/METHODOLOGY.md §5 maps the equation symbols to the code names; add a row when you add a symbol.
+- The arrays passed to the engine have the same name as the Python dictionary key, the NumPy reference variable and the Rust parameter (`fluid_side_resistance`, `solid_temperature_old`, docs/ENGINE_SPEC.md). They are passed positionally, so a new array goes in the same place in `rust_backend.py`, `solve_energy_numpy` and the Rust signature.
+- Units in code are SI, except temperatures in °C. Such names carry no unit. A value in another unit says so: `temperature_kelvin`, `cumulative_heat_mwh`, `time_step_hours`.
+- Input keys are descriptive and carry the unit the file expects: `time_step_hours`, `inlet_temperature_C`, `measured_depth_m`.
+- Output-file keys (CSV columns, HDF5 datasets, JSON keys) are the descriptive name plus a short unit: `outlet_temperature_C`, `rock_heat_flow_W`, `inlet_pressure_bar`.
+- Result fields, input keys and output-file keys are the user interface. Renaming one is a breaking change and needs a changelog entry.
+
+## Branches and pull requests
+
+1. Start every change on a new branch from `main`, named `<type>/<description>`, e.g. `feat/heat-pump-coupling` or `fix/annulus-friction`.
+2. Write commit messages in the Conventional Commits format, e.g. `fix(rock): correct the image-source sign`.
+3. Push the branch and open a pull request into `main`. One colleague reviews it.
+4. Add an entry to [CHANGELOG.md](CHANGELOG.md) under `[In Development]`.
+5. Merge with **Squash and merge**. GitHub then deletes the branch.
+
+## Documentation
+
+Update the docs together with the code they describe:
+
+| file | describes |
+|---|---|
+| [docs/METHODOLOGY.md](docs/METHODOLOGY.md) | equations, methods, numerical choices, user guide |
+| [docs/INPUT_FILE.md](docs/INPUT_FILE.md) | every input key |
+| [docs/POSTPROCESSING.md](docs/POSTPROCESSING.md) | figures and output files |
+| [docs/ENGINE_SPEC.md](docs/ENGINE_SPEC.md) | the exact algorithm that the Rust and NumPy engines share |
+| [docs/VALIDATION_AND_BENCHMARK.md](docs/VALIDATION_AND_BENCHMARK.md) | NREL comparison and engine timings |
+
+## Source layout
+
+```text
+CLG-SAM/
+├── pyproject.toml, uv.lock, justfile
+├── src/clg_sam/           # Python package
+│   ├── cli.py, __main__.py        # command line: clg-sam init | check | run | plot | benchmark
+│   ├── workflow.py                # run_case: input file -> simulation(s) -> data, figures, report
+│   ├── io/                        # PRE-PROCESSING and FILES
+│   │   ├── case.py                #   input-file reader and validator (YAML / JSON / TOML) -> Case
+│   │   ├── outputs.py             #   master result file <case>.h5 (+ optional CSV, JSON, YAML, ParaView)
+│   │   ├── saved.py               #   load_results: rebuild results from a .h5 file to plot without re-running
+│   │   └── templates/             #   annotated input templates: u_loop.yaml, coaxial.yaml
+│   ├── orchestrator.py            # SIMULATION: SimulationConfig, OperatingPeriod, Simulator (time loop)
+│   ├── fluid_dynamics.py          #   friction / Nusselt closures, momentum march, lateral balancing, energy system
+│   ├── geometry.py                #   trajectories, CoaxialWell, MultilateralULoop, FlowNetwork
+│   ├── properties.py              #   CoolProp (BICUBIC&HEOS or HEOS) and constant-property fluids
+│   ├── rock_sbt.py                #   SBT rock model (response tables, history, pulse merging, current-pulse matrix)
+│   ├── backends/                  #   engine adapters: base.py (ABC), rust_backend.py, numpy_backend.py
+│   ├── viz/                       # POST-PROCESSING (one function per figure)
+│   │   ├── plots.py               #   plot_schematic, plot_3d, plot_wellhead, plot_runtime, ...
+│   │   ├── sections.py            #   section planes and rock-temperature fields
+│   │   ├── compare.py             #   run_backends, agreement, benchmark_engines
+│   │   ├── report.py              #   full_report (batch of figures + data + report.md)
+│   │   └── viewer.py              #   optional interactive HTML viewer
+│   └── main.py, utils.py          # engine benchmark driver and its helpers
+├── engines/rust_engine/           # Cargo crate, cdylib via maturin
+│   └── src/lib.rs, greens.rs, convolution.rs, wellbore.rs, special.rs
+├── examples/                      # five ready-to-run cases + run_examples.py
+├── validation/                    # compare_with_nrel_sbt.py
+├── tests/                         # test_fluid, test_engines, test_io, test_viz
+└── docs/
+```
+
+Generated locally and not version-controlled: `examples/output/`, `results/` (benchmark and validation output) and `SupplementaryMaterial/` (papers and third-party code used during development).
+
+## Rust–Python boundary
+
+Only C-contiguous `float64`/`int64` NumPy arrays cross the boundary, never custom objects.
+
+Rust borrows the NumPy buffers in place (`PyReadonlyArray::as_slice`) and moves its result `Vec`s into NumPy without copying. All heavy loops release the GIL and run on rayon.
+
+The NumPy reference implements the same algorithm step for step ([docs/ENGINE_SPEC.md](docs/ENGINE_SPEC.md)). The two engines must agree to round-off; a larger difference is a bug.

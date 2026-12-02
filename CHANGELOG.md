@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to `CLG-SAM` are documented here.
+`CLG-SAM` does not yet follow [Semantic Versioning](https://semver.org/) — everything is
+pre-release. Once the first public release (`1.0.0`) is cut, the project will
+adopt SemVer strictly.
+
+## [In Development]
+
+*(Nothing yet.)*
+
+## PR #47 — 2026-12-02: Strict checks and descriptive names
+
+[Pull request](https://github.com/GEG-ETHZ/flexgeo/pull/47). Results are bit-identical with both engines.
+
+### Changed
+
+- The code passes `mypy --strict` and the full ruff rule set, including docstrings and naming
+  (pep8-naming), with no exceptions.
+- Descriptive names replace the short symbols everywhere: Python, the Rust engine and the arrays
+  passed between them (`T_s` → `solid_temperature`, `R_q` → `fluid_side_resistance`, `p` →
+  `pressure`, `rho` → `density`, ...). `docs/METHODOLOGY.md` §5 maps each equation symbol to its
+  code name; `CONTRIBUTING.md` states the naming and unit rules.
+- Rust engine: formatted with rustfmt (110 characters, as Python) and clean under clippy with
+  warnings as errors; `just fmt`, `just lint`, `just test` and CI now run rustfmt, clippy and
+  `cargo test` next to ruff, mypy and pytest. Minimum Rust version 1.88.
+
+### Breaking
+
+No aliases are kept; there are no earlier users.
+
+- Result fields (`SimulationResult`): `T_in`, `T_out` → `inlet_temperature`, `outlet_temperature`;
+  `p_in`, `p_out` → `inlet_pressure`, `outlet_pressure`; `Q_rock`, `Q_fluid`, `Q_storage` →
+  `rock_heat_flow`, `fluid_heat_flow`, `fluid_storage_heat_flow`; `T_nodes`, `p_nodes` →
+  `node_temperature`, `node_pressure`; `T_wall`, `q_rock` → `rock_wall_temperature`,
+  `rock_heat_flux`; `fractions` → `branch_fractions`. `energy_balance()` keys: `E_rock_J` →
+  `rock_heat_J` (also `fluid_heat_J`, `fluid_storage_heat_J`, `rock_heat_<period>_J`).
+- Python API: `SimulationConfig(dt, dt_growth, dt_max)` → `time_step`, `time_step_growth`,
+  `max_time_step`; `FluidState` fields → `pressure`, `temperature`, `density`, `enthalpy`,
+  `heat_capacity`, `viscosity`, `conductivity`; `ConstantProperties(rho, cp, mu, k)` →
+  `density`, `heat_capacity`, `viscosity`, `conductivity`; `state_ph` → `state_from_enthalpy`;
+  `KernelOptions(n_gauss, ps_ratio, screen_tol)` → `gauss_points`, `point_source_ratio`,
+  `screening_tolerance`; `SolverOptions(theta, tol_*)` → `exchange_weight`, `*_tolerance`;
+  rock model `A`, `T0` → `response_matrix`, `initial_rock_temperature`; `FlowNetwork` fields
+  (`cell_up` → `cell_upstream_node`, `cell_dn` → `cell_downstream_node`, ...).
+- Input keys: `solver.theta` → `solver.exchange_weight`; survey `md_m` → `measured_depth_m`;
+  trajectory CSV columns `x,y,z` / `tvd` / `md,inc,azi` (and their aliases) → `x_m,y_m,z_m` /
+  `true_vertical_depth_m` / `measured_depth_m,inclination_deg,azimuth_deg`. The older names
+  `phases` and `sections.times: "phase_ends"` are no longer accepted. `output.formats: ["hdf5"]`
+  now stops with a message that the `.h5` master file is always written (it was silently ignored).
+- Output files (HDF5, CSV, JSON, VTK, viewer): `T_in_C`, `T_out_C` → `inlet_temperature_C`,
+  `outlet_temperature_C`; `p_in_bar`, `p_out_bar` → `inlet_pressure_bar`, `outlet_pressure_bar`;
+  `Q_rock_W`, `Q_fluid_W`, `Q_storage_W` → `rock_heat_flow_W`, `fluid_heat_flow_W`,
+  `fluid_storage_heat_flow_W`; `E_rock_cumulative_MWh` → `cumulative_rock_heat_MWh`;
+  `T_geotherm_C` → `geotherm_temperature_C`; section `T_C`, `dT_K` → `temperature_C`,
+  `temperature_difference_K`; summary and benchmark keys follow the same pattern. Results saved
+  by earlier versions cannot be loaded.
+- Command line: `clg-sam benchmark --dt` and `validation/compare_with_nrel_sbt.py --dt` →
+  `--time-step`.
+- Removed: the readers for result files written before these changes, and the aliases
+  `viz.plot_ags_3d` (use `plot_3d`) and `node_along_hole` (use `geometry.along_hole_coordinate`).
+
+## PR #1 — 2026-11-03
+
+### Added
+
+- CLG-SAM: transient wellbore hydraulic-thermal simulator for closed-loop geothermal wells
+  (coaxial CXA and CXC, multilateral U-loops), coupled to a semi-analytical Slender-Body-Theory
+  rock model; heat production and seasonal storage with water or sCO₂.
+- Rust engine for the rock convolution, wellbore assembly and sparse solve, with a NumPy
+  reference implementation.
+- Command line `clg-sam` (`init`, `check`, `run`, `plot`, `benchmark`); YAML, JSON and TOML
+  input files; results in HDF5, CSV and JSON; figures and an optional interactive viewer.
+- Example cases, validation against NREL SBT v1 and an engine benchmark.
+- Documentation: README, `CONTRIBUTING.md` and `docs/`.
+- Tooling: uv, `justfile`, prek git hooks, ruff, mypy, pytest, GitHub Actions CI.
+
+<!-- Version comparison links — verify and update when cutting a release.
+     Label is [Unreleased] (not [In Development]) so changelog tooling recognises it. -->
+[Unreleased]: https://github.com/GEG-ETHZ/flexgeo/commits/main

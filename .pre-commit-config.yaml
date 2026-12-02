@@ -1,0 +1,54 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+default_stages: [pre-commit, pre-push]
+
+repos:
+  # Fast checks (run on both commit and push just to be safe); ruff from uv.lock,
+  # so the hooks, `just check` and CI use the same version
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types_or: [python, pyi]
+
+  # Strict/Slow checks (run ONLY on push)
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [pre-push]
+
+  # Built-in hooks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        exclude: ^uv\.lock$
+      - id: no-commit-to-branch # blocks commits AND pushes to main/develop
+        args: [--branch, main, --branch, develop]
+        stages: [pre-commit, pre-push]
+
+  # Tests (run ONLY on push)
+  - repo: local
+    hooks:
+      - id: pytest
+        name: Run test suite
+        entry: uv run pytest -v
+        language: system
+        files: '\.(py|rs|toml|yaml|yml|lock)$'
+        pass_filenames: false
+        stages: [pre-push]

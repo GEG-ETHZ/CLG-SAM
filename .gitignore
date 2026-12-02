@@ -1,0 +1,36 @@
+.venv/
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.idea/
+
+# Rust
+engines/rust_engine/target/
+*.so
+*.pyd
+*.dylib
+
+# generated benchmark output (keep only the placeholder)
+results/**
+!results/.gitkeep
+
+# local-only material: copyrighted papers, third-party code under other
+# licences and .mat data that must never be published
+SupplementaryMaterial/
+
+# Claude Code: share project instructions (.claude/CLAUDE.md, settings.json),
+# keep machine-local state out of the repository
+.claude/worktrees/
+.claude/settings.local.json
+CLAUDE.local.md
+
+# example runs (generated locally)
+examples/output/
+
+# tool caches
+.ruff_cache/
+.mypy_cache/

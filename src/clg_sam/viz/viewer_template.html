@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLG-SAM viewer</title>
+<!-- Optional extra: CLG-SAM never depends on this file or on plotly.js. -->
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  :root { --ink:#1f2933; --muted:#52606d; --bg:#ffffff; --panel:#f5f7fa; --line:#d9e2ec; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#e4e7eb; --muted:#9aa5b1; --bg:#15191e; --panel:#1f252c; --line:#323f4b; } }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); }
+  h1 { font-size:17px; margin:0 0 4px; }
+  .controls { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; padding:10px 16px; background:var(--panel); }
+  .controls label { color:var(--muted); }
+  input[type=range] { width:min(520px, 70vw); }
+  #view3d { width:100%; height:62vh; min-height:360px; overflow:hidden; }
+  #series { width:100%; height:28vh; min-height:200px; overflow:hidden; }
+  .note { color:var(--muted); font-size:12px; padding:6px 16px 14px; }
+  .viewbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); }
+  .viewbar select { max-width:min(640px, 80vw); font-size:14px; padding:4px; }
+  .viewbar button { font-size:14px; padding:3px 10px; }
+  #gallery { display:none; padding:12px 16px; text-align:center; }
+  #gallery img { max-width:100%; max-height:84vh; background:#fff; border:1px solid var(--line); }
+  #gallery .cap { color:var(--muted); margin:6px 0 0; }
+  .offline { padding:24px 16px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header><h1 id="title">CLG-SAM viewer</h1>
+<div id="sub" class="note" style="padding:0"></div></header>
+<div class="viewbar">
+  <label for="view">View</label>
+  <select id="view"></select>
+  <button id="prev" title="previous (←)">◀</button><button id="next" title="next (→)">▶</button>
+</div>
+<div id="gallery"><img id="figimg" alt=""><p class="cap" id="figcap"></p></div>
+<div id="interactive">
+<div class="controls">
+  <label>quantity
+    <select id="qty">
+      <option value="fluid">fluid temperature [°C]</option>
+      <option value="wall">rock-wall temperature [°C]</option>
+      <option value="q">heat flux rock → fluid [W/m]</option>
+    </select></label>
+  <label>time <input id="t" type="range" min="0" value="0" step="1"></label>
+  <span id="tlabel"></span>
+</div>
+<div id="view3d"></div>
+<div id="series"></div>
+<div class="note">Drag to rotate, scroll to zoom. Data written by <code>clg_sam.viz.write_viewer</code>.</div>
+</div>
+<script>
+const S = /*__SCENE__*/null;
+const FIGS = /*__FIGS__*/[];
+// ---- view selector: interactive 3D + every embedded figure ----
+const viewSel = document.getElementById('view');
+viewSel.add(new Option('Interactive 3D view and wellhead time series', 'interactive'));
+FIGS.forEach((f, i) => viewSel.add(new Option(f.title, String(i))));
+function showView() {
+  const v = viewSel.value, inter = v === 'interactive';
+  document.getElementById('interactive').style.display = inter ? '' : 'none';
+  document.getElementById('gallery').style.display = inter ? 'none' : 'block';
+  if (!inter) { const f = FIGS[+v]; const img = document.getElementById('figimg');
+    img.src = f.src; img.alt = f.title; document.getElementById('figcap').textContent = f.title + ' — ' + f.file; }
+  else if (window.Plotly) { Plotly.Plots.resize('view3d'); Plotly.Plots.resize('series'); }
+}
+function step(d) { const n = viewSel.options.length; viewSel.selectedIndex = (viewSel.selectedIndex + d + n) % n; showView(); }
+viewSel.addEventListener('change', showView);
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); });
+if (!window.Plotly) {  // offline: the figure gallery still works
+  document.getElementById('interactive').innerHTML = '<p class="offline">The interactive 3D view needs an internet connection ' +
+    '(plotly.js is loaded from cdn.plot.ly). The figures in the View menu work offline.</p>';
+  if (FIGS.length) { viewSel.selectedIndex = 1; }
+  showView();
+  throw new Error('plotly.js not available');
+}
+const qty = document.getElementById('qty'), slider = document.getElementById('t'), tlabel = document.getElementById('tlabel');
+document.getElementById('title').textContent = S.title;
+document.getElementById('sub').textContent = S.branches.length + ' branches, ' + S.elements.start.length + ' rock elements, ' + S.time_days_all.length + ' steps';
+slider.max = S.frames.length - 1;
+const css = getComputedStyle(document.documentElement);
+const ink = css.getPropertyValue('--ink').trim(), bg = css.getPropertyValue('--bg').trim();
+
+function range(arr2d) { let lo = Infinity, hi = -Infinity; for (const r of arr2d) for (const v of r) { if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; }
+const ranges = { fluid: range(S.node_temperature), wall: range(S.rock_wall_temperature), q: (() => { const [a, b] = range(S.rock_heat_flux); const m = Math.max(Math.abs(a), Math.abs(b)) || 1; return [-m, m]; })() };
+// explicit colour scales (plotly.js has no built-in 'inferno')
+const INFERNO = [[0, '#000004'], [0.13, '#1b0c41'], [0.25, '#4a0c6b'], [0.38, '#781c6d'], [0.5, '#a52c60'],
+                 [0.63, '#cf4446'], [0.75, '#ed6925'], [0.88, '#fb9b06'], [1, '#fcffa4']];
+const DIVERGING = [[0, '#2166ac'], [0.25, '#67a9cf'], [0.5, '#f7f7f7'], [0.75, '#ef8a62'], [1, '#b2182b']];
+const scales = { fluid: INFERNO, wall: INFERNO, q: DIVERGING };
+
+function traces(k, which) {
+  const [cmin, cmax] = ranges[which];
+  const common = { type: 'scatter3d', mode: 'lines+markers', hoverinfo: 'text' };
+  if (which === 'fluid') {
+    return S.branches.map((b, i) => {
+      const v = b.nodes.map(n => S.node_temperature[k][n]);
+      return Object.assign({}, common, {
+        name: b.name, x: b.nodes.map(n => S.node_xyz[n][0]), y: b.nodes.map(n => S.node_xyz[n][1]), z: b.nodes.map(n => S.node_xyz[n][2]),
+        text: v.map(t => b.name + ': ' + t.toFixed(2) + ' °C'),
+        line: { width: 7, color: v, colorscale: scales.fluid, cmin, cmax },
+        marker: { size: 2.5, color: v, colorscale: scales.fluid, cmin, cmax, showscale: i === 0, colorbar: { title: '°C' } } });
+    });
+  }
+  const src = which === 'wall' ? S.rock_wall_temperature[k] : S.rock_heat_flux[k];
+  const x = [], y = [], z = [], c = [], txt = [];
+  S.elements.start.forEach((a, e) => { const b = S.elements.end[e]; const v = src[e];
+    x.push(a[0], b[0], null); y.push(a[1], b[1], null); z.push(a[2], b[2], null); c.push(v, v, v);
+    const t = 'element ' + e + ': ' + v.toFixed(which === 'q' ? 1 : 2) + (which === 'q' ? ' W/m' : ' °C'); txt.push(t, t, ''); });
+  return [Object.assign({}, common, { name: which === 'wall' ? 'rock wall' : 'heat flux', x, y, z, text: txt,
+    line: { width: 8, color: c, colorscale: scales[which], cmin, cmax },
+    marker: { size: 2, color: c, colorscale: scales[which], cmin, cmax, showscale: true, colorbar: { title: which === 'q' ? 'W/m' : '°C' } } })];
+}
+
+const v3 = document.getElementById('view3d'), vs = document.getElementById('series');
+const layout3d = { height: v3.clientHeight, paper_bgcolor: bg, font: { color: ink }, margin: { l: 0, r: 0, t: 10, b: 0 }, showlegend: true,
+  legend: { x: 0, y: 1 }, scene: sceneLayout() };
+function sceneLayout() {
+  // true proportions, except that thin dimensions are shown at >= 20 % of the largest (as in plot_3d)
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of S.node_xyz) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
+  const rng = hi.map((h, i) => Math.max(h - lo[i], 1)); const m = Math.max(...rng);
+  const ar = rng.map(r => Math.max(r, 0.2 * m) / m);
+  return { aspectmode: 'manual', aspectratio: { x: ar[0], y: ar[1], z: ar[2] },
+    camera: { eye: { x: 1.25, y: 1.25, z: 0.55 }, center: { x: 0, y: 0, z: -0.1 } },
+    xaxis: { title: 'x [m]' }, yaxis: { title: 'y [m]' }, zaxis: { title: 'z [m]' } };
+}
+function draw() {
+  const k = +slider.value, step = S.frames[k];
+  tlabel.textContent = 't = ' + S.time_days_all[step].toFixed(2) + ' d — ' + S.period_names[S.period[k]] +
+    ' — outlet temperature = ' + S.outlet_temperature_all[step].toFixed(2) + ' °C';
+  Plotly.react('view3d', traces(k, qty.value), layout3d, { responsive: true });
+  Plotly.relayout('series', { shapes: [{ type: 'line', x0: S.time_days_all[step], x1: S.time_days_all[step], yref: 'paper', y0: 0, y1: 1, line: { color: '#888', dash: 'dot' } }] });
+}
+Plotly.newPlot('series', [
+  { x: S.time_days_all, y: S.outlet_temperature_all, name: 'outlet temperature [°C]', line: { color: '#d62728' } },
+  { x: S.time_days_all, y: S.inlet_temperature_all, name: 'inlet temperature [°C]', line: { color: '#888' } },
+  { x: S.time_days_all, y: S.rock_heat_flow_MW_all, name: 'Q rock → fluid [MW]', yaxis: 'y2', line: { color: '#1f77b4' } }],
+  { height: vs.clientHeight, paper_bgcolor: bg, plot_bgcolor: bg, font: { color: ink }, margin: { l: 50, r: 50, t: 10, b: 35 }, xaxis: { title: 'time [days]' },
+    yaxis: { title: '°C' }, yaxis2: { title: 'MW', overlaying: 'y', side: 'right' }, legend: { orientation: 'h' } });
+slider.addEventListener('input', draw); qty.addEventListener('change', draw);
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+[package]
+name = "clg_sam_rust_engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"  # slice::as_chunks
+description = "Slender-Body-Theory kernels and the wellbore energy-system solve for the CLG-SAM simulator"
+license = "Apache-2.0"
+
+[lib]
+name = "clg_sam_rust_engine"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["python"]
+# Python bindings (PyO3 + rust-numpy). Disable for `cargo test` without a Python toolchain.
+python = ["dep:pyo3", "dep:numpy"]
+# Use the pure-Rust erfc (series + continued fraction) instead of the platform libm erfc.
+pure-erfc = []
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py39"], optional = true }
+numpy = { version = "0.23", optional = true }
+rayon = "1.10"
+faer = { version = "0.24", default-features = false, features = ["std", "linalg", "sparse", "sparse-linalg"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

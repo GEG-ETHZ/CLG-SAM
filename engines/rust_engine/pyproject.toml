@@ -1,0 +1,19 @@
+[build-system]
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "clg_sam_rust_engine"
+version = "0.1.0"
+description = "Rust SBT convolution backend for CLG-SAM"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = ["numpy>=1.24"]
+
+[tool.maturin]
+features = ["python"]
+
+[tool.uv]
+# rebuild on `uv sync` whenever the Rust sources change
+cache-keys = [{ file = "pyproject.toml" }, { file = "Cargo.toml" }, { file = "Cargo.lock" }, { file = "src/**/*.rs" }]

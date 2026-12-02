@@ -1,0 +1,14 @@
+# seasonal storage: 3 annual cycles of 3 months each (91.3125 days = a quarter of 365.25 d)
+name,duration_days,fluid,mass_flow_kg_s,inlet_temperature_C,inlet_pressure_bar
+hot injection,91.3125,Water,13.8889,130,30
+soak,91.3125,Water,0,15,30
+production,91.3125,Water,13.8889,30,30
+wait,91.3125,Water,0,15,30
+hot injection,91.3125,Water,13.8889,130,30
+soak,91.3125,Water,0,15,30
+production,91.3125,Water,13.8889,30,30
+wait,91.3125,Water,0,15,30
+hot injection,91.3125,Water,13.8889,130,30
+soak,91.3125,Water,0,15,30
+production,91.3125,Water,13.8889,30,30
+wait,91.3125,Water,0,15,30

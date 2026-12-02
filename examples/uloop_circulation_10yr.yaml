@@ -1,0 +1,345 @@
+# =============================================================================
+#  CLG-SAM input file — multilateral U-loop (injector -> laterals -> producer)
+# =============================================================================
+#
+#  Run it with:     clg-sam run this_file.yaml
+#  Check it with:   clg-sam check this_file.yaml     (validates, does not run)
+#
+#  Conventions
+#  -----------
+#  * Every key carries its unit in its name: _m, _bar, _C (degC), _days, _kg_s ...
+#  * Coordinates: metres, z axis pointing UP, ground surface at z = 0
+#    (a point 2500 m deep has z = -2500).
+#  * Lines marked  [required]  must be present. Everything else is OPTIONAL;
+#    the value shown is the default used when the line is left out.
+#  * YAML is the official format for input files written by people; JSON (same
+#    keys) is the official format for machine exchange, e.g. with TANGO.
+#    Nesting is given by indentation (2 spaces). Values are read the YAML 1.2
+#    way: 1e-6 is a number, and only true / false are booleans.
+#
+#  What is simulated (see README and docs/ENGINE_SPEC.md for the equations)
+#  -------------------------------------------------------------------------
+#  Wellbore: 1D finite-volume network, transient energy equation in enthalpy
+#  form, quasi-steady momentum (gravity + friction + acceleration), real-fluid
+#  properties from CoolProp, hydraulic balancing of parallel laterals.
+#  Rock: Slender-Body Theory (Beckers, Koch & Tester 2015, Proc. R. Soc. A
+#  471:20150494): semi-analytical transient conduction with thermal
+#  interference between all well segments, time superposition of heat pulses
+#  (charging and extraction in one history), optional isothermal ground surface.
+# =============================================================================
+
+
+simulation:
+  name: "uloop_circulation_10yr"            # case title in summaries and the output file
+  description: "U-loop, 4 laterals, 4 km deep: water circulation for 10 years, 30 °C injection, 50 t/h"
+  time_step_hours: 0.25                     # time step Δt (the first step of every period): 15 min
+  time_step_growth: 1.1                     # 1.0 = uniform steps. > 1: variable time stepping,
+                                            # every step is this factor longer than the previous
+                                            # one, restarting at time_step_hours at the start of every
+                                            # period (e.g. 1.1); the last step ends on the period end
+  max_time_step_hours: 168.0                # longest step when time_step_growth > 1 (1 week)
+  engines: ["Rust"]                         # SBT computational engine. "Rust": compiled, fast (default).
+                                            # Add "NumPy" (pure-Python reference implementation,
+                                            # slower) to run the case with both and compare them;
+                                            # they agree to ~1e-13.
+  primary_engine: "Rust"                    # engine whose result is used for the figures
+
+
+# -----------------------------------------------------------------------------
+#  Rock: homogeneous, isotropic, conduction only (SBT assumption)
+# -----------------------------------------------------------------------------
+#  Undisturbed temperature: T0(z) = surface_temperature_C + gradient * depth
+#  Diffusivity alpha = k / (rho c) is derived.
+rock:
+  conductivity_W_mK: 2.8                    # thermal conductivity k
+  density_kg_m3: 2650.0                     # density rho
+  heat_capacity_J_kgK: 920.0                # specific heat capacity c
+  surface_temperature_C: 15.0               # ground-surface temperature
+  geothermal_gradient_K_km: 35.0            # geothermal gradient (K per km of depth)
+
+
+# -----------------------------------------------------------------------------
+#  Well: geometry and radial build-up
+# -----------------------------------------------------------------------------
+well:
+  type: "u-loop"                            # [required] "u-loop" or "coaxial"
+  max_segment_length_m: 100.0               # well paths are subdivided into cells no longer
+                                            # than this. Slender-body validity needs
+                                            # segment length / radius > 10.
+  balance_laterals: true                    # true: lateral flow rates are iterated (Newton on
+                                            # the parallel-branch pressure drops) until all
+                                            # laterals have the same outlet pressure.
+                                            # false: keep the flow_share split fixed.
+
+#  A trajectory is given by ONE of these `kind`s:
+#    kind: "vertical"  depth_m [required], x_m, y_m, top_m (all optional, default 0)
+#    kind: "points"    points_m: [[x, y, z], [x, y, z], ...]       (top -> bottom)
+#    kind: "survey"    measured_depth_m, inclination_deg, azimuth_deg (lists of equal length),
+#                       start_m: [x, y, z]  — converted with the minimum-curvature
+#                       method; inclination from vertical, azimuth clockwise from +y.
+#    kind: "csv"       file: "path.csv" (relative to this input file), with columns
+#                       x_m,y_m,z_m (or true_vertical_depth_m) or
+#                       measured_depth_m,inclination_deg,azimuth_deg; start_m optional.
+#  Injector and producer are given TOP -> BOTTOM.
+
+  injector:
+    kind: "vertical"
+    depth_m: 4000.0
+    x_m: 0.0
+    y_m: 0.0
+
+  producer:
+    kind: "vertical"
+    depth_m: 4000.0
+    x_m: 1500.0
+    y_m: 0.0
+
+#  Laterals run from the injector toe to the producer toe. One list entry
+#  under laterals per lateral (any number). Besides the kinds above (whose first and last
+#  point must coincide with the two toes), laterals accept:
+#    kind: "fan"  offset_m [required]: sideways displacement in plan view;
+#                  taper (0.2): fraction of the length over which the offset builds
+#                  up (half-sine); n_segments (20): number of straight pieces.
+#  flow_share (1.0): initial share of the total mass flow (normalised over all
+#  laterals); the final split is computed when balance_laterals: true.
+
+  laterals:
+    - kind: "fan"
+      offset_m: -150.0                    # sideways spacing in plan view: 100 m between laterals
+      taper: 0.2
+      n_segments: 20
+      flow_share: 1.0
+
+    - kind: "fan"
+      offset_m: -50.0                     # sideways spacing in plan view: 100 m between laterals
+      taper: 0.2
+      n_segments: 20
+      flow_share: 1.0
+
+    - kind: "fan"
+      offset_m: 50.0                      # sideways spacing in plan view: 100 m between laterals
+      taper: 0.2
+      n_segments: 20
+      flow_share: 1.0
+
+    - kind: "fan"
+      offset_m: 150.0                     # sideways spacing in plan view: 100 m between laterals
+      taper: 0.2
+      n_segments: 20
+      flow_share: 1.0
+
+#  Radial build-up of the vertical wells (injector and producer) and of the
+#  laterals, from the flow channel outwards to the rock face (borehole wall).
+#  Heat-transfer resistance per unit length between fluid and rock face:
+#      R = 1 / (2 pi r_i h)  +  sum_layers ln(r_out / r_in) / (2 pi k_layer)
+#  with the film coefficient h from the Nusselt correlation (see solver).
+#  Layers with a density and a heat capacity store heat: all layers between a
+#  channel and the rock face then form one lumped solid node (resistance split
+#  in half, heat capacity sum rho c pi (r_out^2 - r_in^2)), which delays and
+#  damps the heat exchange during start-up, shut-in and cyclic storage.
+#  Friction uses the absolute wall roughness.
+
+  vertical_section:
+    inner_radius_m: 0.108                   # flow radius (casing inner radius)
+    roughness_m: 4.5e-5                     # absolute roughness (commercial steel 4.5e-5)
+
+    layers:
+      # optional, any number, inside -> out
+      - name: "casing"
+        thickness_m: 0.011
+        conductivity_W_mK: 45.0
+        density_kg_m3: 7850.0               # optional, with heat_capacity_J_kgK: the layer
+        heat_capacity_J_kgK: 490.0          # stores heat (steel); leave both out for a
+                                            # steady (resistance-only) layer
+
+      - name: "cement"
+        thickness_m: 0.025
+        conductivity_W_mK: 1.0
+        density_kg_m3: 1900.0               # optional, with heat_capacity_J_kgK: the layer
+        heat_capacity_J_kgK: 1000.0         # stores heat (cement); leave both out for a
+                                            # steady (resistance-only) layer
+
+  lateral_section:                          # laterals: open hole by default (no layers)
+    inner_radius_m: 0.108
+    roughness_m: 4.5e-5
+
+
+# -----------------------------------------------------------------------------
+#  Operating schedule: one entry per operating period under periods, run in order.
+#  An operating period is a stretch of constant operation (fluid, mass flow,
+#  injection temperature and pressure). A storage cycle is a sequence of periods,
+#  e.g. charge -> soak -> produce.
+# -----------------------------------------------------------------------------
+#  fluid: any pure CoolProp fluid name ("Water", "CO2", ...; tested: Water, CO2),
+#         or a constant-property fluid (for verification), e.g.
+#         fluid: {density_kg_m3: 1000.0, heat_capacity_J_kgK: 4200.0,
+#                 viscosity_Pa_s: 6.0e-4, conductivity_W_mK: 0.65}
+#  mass_flow_kg_s: 0 is a shut-in: the static fluid column keeps exchanging heat
+#  with the rock (useful for soaking periods in thermal storage).
+#  The rock "remembers" every period (time superposition), so heat stored while
+#  charging is recovered in the following periods.
+#  Use the same fluid in every period: to compare water and CO2, run the case once
+#  per fluid (switching fluids within a run is future work, docs/METHODOLOGY.md §10).
+#  sCO2: keep inlet pressures above ~80 bar (single-phase model; two-phase flow
+#  is not simulated). If the friction loss exceeds the available pressure the run
+#  stops with an explanation (reduce the flow, raise the inlet pressure or enlarge
+#  the radii).
+
+#  Long or price-driven schedules: instead of the periods list, give a CSV file with
+#  one row per period (lines starting with # are comments):
+#    operation_file: "operation.csv"
+#  header: name,duration_hours,fluid,mass_flow_kg_s,inlet_temperature_C,inlet_pressure_bar
+#  (duration_days instead of duration_hours is also accepted; name is optional).
+#  From Python, periods can also be simulated one at a time (Simulator.advance), e.g.
+#  to decide each day's operation from the state so far; see docs/METHODOLOGY.md.
+
+periods:
+  - name: "circulation"
+    duration_days: 3652.5                   # [required] 10 years
+    fluid: "Water"                          # [required]
+    mass_flow_kg_s: 13.8889                 # [required] 50 t/h = 50000 kg / 3600 s
+    inlet_temperature_C: 30.0               # [required] injection temperature at the wellhead
+    inlet_pressure_bar: 30.0                # [required] injection pressure at the wellhead
+
+
+# =============================================================================
+#  NUMERICAL OPTIONS — all optional; defaults are suitable for most cases
+# =============================================================================
+
+fluid_properties:
+  backend: "BICUBIC&HEOS"                   # CoolProp back-end:
+                                            # "BICUBIC&HEOS": CoolProp's bicubic tables built from
+                                            #   the reference equations of state (IAPWS-95 water,
+                                            #   Span-Wagner CO2); ~0.5 us per state, matches HEOS to
+                                            #   ~5 mK near the CO2 pseudo-critical line. (default)
+                                            # "HEOS": full equations of state, exact, ~10-20x slower.
+                                            # "TTSE&HEOS": tabular Taylor-series extrapolation.
+                                            # All states are evaluated from (p, h), the solver's
+                                            # conserved variables.
+
+solver:
+  friction_model: "churchill"               # Darcy friction factor:
+                                            # "churchill": Churchill (1977), all regimes, smooth
+                                            # "colebrook": Colebrook-White (Newton-solved) with a
+                                            #   linear laminar-turbulent blend (2300 < Re < 4000)
+                                            # "haaland": Haaland (1983), explicit
+                                            # All include the exact laminar concentric-annulus
+                                            # correction f Re = 64 (1-k)^2 / (1 + k^2 - (1-k^2)/ln(1/k)).
+                                            # Momentum per cell:
+                                            #   p_d = p_u - rho g dz - f L G|G| / (2 rho D_h) - G^2 (1/rho_d - 1/rho_u)
+  heat_transfer_model: "gnielinski"         # Nusselt number for the film coefficients:
+                                            # "gnielinski": Gnielinski (1976) turbulent, 3.66 laminar,
+                                            #   linear blend 2300 < Re < 1e4; annuli: VDI Heat Atlas G2
+                                            #   inner/outer-wall correlations
+                                            # "dittus-boelter": 0.023 Re^0.8 Pr^0.4 (as in NREL SBT)
+                                            # "jackson": Jackson (2002) for supercritical fluids
+                                            #   near the pseudo-critical point (sCO2):
+                                            #   0.0183 Re^0.82 Pr^0.5 (rho_w/rho_b)^0.3 (cp_bar/cp_b)^n
+                                            #   with wall properties from the wall temperature
+  exchange_weight: 0.5                      # 0.5-1: weight of the downstream node in the cell
+                                            # temperature used for heat exchange in flowing cells
+                                            # (0.5 = second-order centred; 1 = upwind). Stagnant
+                                            # cells automatically use the well-mixed outlet node.
+  fluid_heat_storage: true                  # include the fluid's thermal inertia rho A dh/dt
+  max_iterations: 40                        # Picard iterations per time step (hydraulics,
+                                            # properties, flow split, energy + rock system)
+  tolerance_temperature_K: 1.0e-4           # convergence: largest temperature change per iteration
+  tolerance_pressure_rel: 1.0e-7            # convergence: largest relative pressure change
+  tolerance_lateral_imbalance_rel: 1.0e-4   # convergence: spread of lateral pressure drops
+  relaxation: 1.0                           # under-relaxation of the enthalpy update (0-1]
+  lateral_relaxation: 0.7                   # under-relaxation of the lateral flow-split update (0-1]
+
+rock_model:
+  #  SBT Green's functions (docs/ENGINE_SPEC.md):
+  #    self response:      infinite cylindrical source + finite-length correction
+  #    neighbour response: finite-line-source integral of erfc(r / 2 sqrt(alpha t)) / r
+  self_response: "cylinder"                 # response of an element to its own heat flow:
+                                            # "cylinder": cylinder source with the borehole radius
+                                            #   + finite-length correction (Beckers et al. 2015)
+                                            # "line": infinite line source at the borehole wall
+                                            #   + the same correction (ignores the radius at
+                                            #   short times; for comparison)
+  ground_surface: "isothermal"              # ground surface z = 0 via image sources:
+                                            # "isothermal": stays at its undisturbed temperature
+                                            #   (Eskilson 1987; Cimmino & Bernier 2014)
+                                            # "insulated": no heat flow through the surface
+                                            # "none": infinite medium (as in NREL SBT)
+  interaction_cutoff: 1.0e-6                # neighbour pairs whose response at the end of the run
+                                            # is below this fraction of the self response are
+                                            # dropped (0 keeps all N^2 pairs)
+  gauss_points: 6                           # Gauss-Legendre points per quadrature panel
+  max_panels: 64                            # maximum panels per segment integral
+  point_source_ratio: 10.0                  # use a single point source when the distance exceeds
+                                            # this many segment lengths
+  time_points_per_decade: 32                # step responses are tabulated on a logarithmic time
+                                            # grid and interpolated (4-point Lagrange in ln t);
+                                            # 32 per decade: interpolation error ~1e-7 of F
+  merge_pulses: true                        # load aggregation: merge old heat pulses into longer
+                                            # blocks with their mean heat flux (energy conserving);
+                                            # bounds the cost of long simulations
+  merge_ratio: 0.1                          # a merged block may last at most this fraction of its
+                                            # age (smaller = more accurate, more blocks)
+
+
+# =============================================================================
+#  OUTPUT — all optional
+# =============================================================================
+
+output:
+  directory: "output/{file}"                # relative to this input file; {file} = this file's name
+                                            # without .yaml (my_case.yaml -> output/my_case);
+                                            # {name} = simulation.name is also available
+                                            # ALWAYS written: output/<case>/<case>.h5, the master file
+                                            # with the input, geometry, every engine's time series and
+                                            # fields, sections, energy balance, convergence and timings
+                                            # (HDF5; open with read_results(), h5py, HDFView, MATLAB)
+  formats: []                               # optional extra exports, any of:
+                                            # "csv"  : plain tables in data/ (Excel, pandas, MATLAB)
+                                            # "json" : data/summary.json, scene.json, comparison.json
+                                            # "yaml" : data/summary.yaml
+                                            # "paraview": VTK files in paraview/ — open wells.pvd
+                                            #   (well paths with fluid T, p, rock-wall T, heat
+                                            #   flux over time) and section_<name>.pvd (rock
+                                            #   temperature on the section planes)
+  figures: "none"                           # "none" (draw later: clg-sam plot <case>.h5),
+                                            # "key" (wellhead, energy, well_profiles, profiles,
+                                            # one rock section), "all", or a list of:
+                                            # "schematic", "wellbore_build", "3d", "wellhead",
+                                            # "energy", "well_profiles", "profiles", "space_time",
+                                            # "sections",
+                                            # "engine_agreement", "runtime"
+  figure_format: "png"                      # "png", "pdf" or "svg"
+  report: false                             # write report.md (all figures and key numbers)
+  html_viewer: false                        # interactive 3D viewer.html (optional extra; loads
+                                            # plotly.js from the internet)
+
+  sections:                                 # rock-temperature sections (stored in the .h5;
+                                            # figure "sections")
+    auto: true                              # automatic planes around every well, sized by the
+                                            # thermal diffusion length 2 sqrt(alpha t)
+    times: "period_ends"                    # "period_ends", "end", or a list of days, e.g. [5.0, 21.0]
+    resolution: 121                         # grid points along each side of a cross-section
+
+    #  Additional sections (optional, any number):
+    # custom:
+    #   - kind: "plan"                          # horizontal plane
+    #     name: "deep_plan"
+    #     z_m: -2500.0
+    #     x_range_m: [-50.0, 1550.0]
+    #     y_range_m: [-80.0, 80.0]
+
+    #   - kind: "vertical"                      # vertical plane through two plan-view points
+    #     name: "inj_to_prod"
+    #     from_xy_m: [0.0, 0.0]
+    #     to_xy_m: [1500.0, 0.0]
+    #     z_range_m: [-2700.0, 0.0]
+
+    #   - kind: "cross"                         # plane perpendicular to one rock element
+    #     name: "lateral_midpoint"
+    #     element: 40                           # index (see /network/rock_elements in the .h5)
+    #     half_width_m: 10.0
+
+  runtime:                                  # figure "runtime" (engine speed comparison)
+    kernel_benchmark: true                  # also time the isolated engine kernels on this case
+    repeats: 3                              # best-of repetitions
+    field_points: 400                       # points used to time the 3D rock-field evaluation

@@ -1,0 +1,109 @@
+[project]
+name = "clg-sam"
+version = "0.1.0"
+description = "Transient wellbore hydraulic-thermal simulator for closed-loop (AGS) geothermal systems coupled to a Slender-Body-Theory rock model with a Rust computational engine"
+authors = [{name = "Serhat Kucuk"}]
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "CoolProp>=6.6",
+    "matplotlib>=3.7",
+    "h5py>=3",
+    "pyyaml>=6",
+    "tomli>=2; python_version < '3.11'",
+    "pandas>=2.3.3",
+]
+
+[project.scripts]
+clg-sam = "clg_sam.cli:main"
+clg-sam-benchmark = "clg_sam.main:main"
+
+[dependency-groups]   # e.g. uv add --group dev ruff
+dev = [
+    "mypy~=1.19",  # static type checker
+    "pytest~=9.0",  # testing
+    "ruff~=0.15",  # linter and formatter
+    "prek>=0.3.13",  # git hook management
+    "types-PyYAML",  # type stubs for mypy
+]
+# Rust engine, built from engines/rust_engine with maturin (needs a Rust toolchain). Without it
+# (uv sync --no-group rust), the NumPy engine is used and the Rust tests are skipped.
+rust = ["clg-sam-rust-engine"]
+
+[tool.uv]
+default-groups = ["dev", "rust"]
+
+[tool.uv.sources]
+clg-sam-rust-engine = { path = "engines/rust_engine" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+sources = ["src"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/clg_sam"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 110
+src = ["src"]
+extend-exclude = ["SupplementaryMaterial", "engines/rust_engine/target"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+exclude = ["*.md"]   # keep the hand-aligned examples in README and docs
+
+[tool.ruff.lint]
+select = [
+    "A",    # flake8-builtins
+    "ARG",  # flake8-unused-arguments
+    "C4",   # flake8-comprehensions
+    "C90",  # mccabe
+    "D",    # pydocstyle
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "SIM",  # flake8-simplify
+    "UP",   # pyupgrade
+    "W",    # pycodestyle warnings
+]
+ignore = [
+    "D400",
+    "D415",
+    "D205",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["clg_sam"]
+
+[tool.ruff.lint.per-file-ignores]   # otherwise ruff shows "imported but unused" error
+"__init__.py" = ["F401"]
+"tests/**" = ["D"]                  # no docstring rules inside tests/ folder
+
+[tool.ruff.lint.pydocstyle]   # defines the doc string format
+convention = "google"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src", "tests", "examples", "validation"]
+warn_return_any = true
+warn_unused_configs = true
+# Same strict checks as the rest of the repository.
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["CoolProp.*", "h5py.*", "scipy.*", "mpl_toolkits.*", "pandas.*", "tomli", "clg_sam_rust_engine"]
+ignore_missing_imports = true
