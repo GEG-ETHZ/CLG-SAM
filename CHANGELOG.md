@@ -7,7 +7,17 @@ adopt SemVer strictly.
 
 ## [In Development]
 
-*(Nothing yet.)*
+### Changed
+
+- README: a landing page with a figure, a status note, a quick start that runs an example
+  first, and how to work without Rust (`UV_NO_GROUP=rust` and `engines: ["NumPy"]`).
+- Tests that run the Rust engine carry the marker `rust_engine`: without the engine they are
+  skipped instead of failing; in CI they always run.
+
+### Fixed
+
+- The message shown when the Rust engine is not built named a `maturin` command that does not
+  fit the uv setup; it now says to run `uv sync` or to use the NumPy engine.
 
 ## PR #1 — 2026-12-04: Standalone repository with the GEG checks
 

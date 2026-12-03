@@ -9,7 +9,7 @@ Script: [validation/compare_with_nrel_sbt.py](../validation/compare_with_nrel_sb
 NREL's reference `SBT.py` is **not distributed** with this repository. To run the validation, download it from [github.com/NREL/SBT](https://github.com/NREL/SBT). Then either place it at the default location, `SupplementaryMaterial/github-NatLabRockies-SBT/SBT.py`, or pass its path as the first argument:
 
 ```bash
-just validate path/to/SBT.py --plot results/validation_nrel_sbt.png
+uv run just validate path/to/SBT.py --plot results/validation_nrel_sbt.png
 # or: uv run python validation/compare_with_nrel_sbt.py path/to/SBT.py --plot results/validation_nrel_sbt.png
 ```
 
@@ -33,7 +33,7 @@ The figure `results/validation_nrel_sbt.png` is written when you pass `--plot`. 
 ## Engine benchmark
 
 ```bash
-just benchmark
+uv run just benchmark
 # or: uv run clg-sam benchmark
 ```
 
