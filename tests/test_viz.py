@@ -32,6 +32,8 @@ from clg_sam import (
 from clg_sam.io import load_results, read_results, write_outputs
 from clg_sam.orchestrator import SimulationResult
 
+pytestmark = pytest.mark.rust_engine  # every test compares the NumPy and Rust results
+
 WATER = ConstantProperties()
 Results = dict[str, SimulationResult]  # one result per engine, keyed by engine name
 

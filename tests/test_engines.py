@@ -13,7 +13,6 @@ from scipy.integrate import quad
 from scipy.special import erfc, exp1
 
 from clg_sam.backends import KernelOptions, SegmentArrays, get_backend
-from clg_sam.backends.base import SBTBackend
 from clg_sam.rock_sbt import (
     RockProperties,
     SBTRockModel,
@@ -23,16 +22,7 @@ from clg_sam.rock_sbt import (
     time_grid,
 )
 
-
-def _engine(name: str) -> SBTBackend:
-    try:
-        backend = get_backend(name)
-        return backend
-    except Exception as exc:  # pragma: no cover - environment dependent
-        pytest.skip(f"{name} engine unavailable: {exc}")
-
-
-ENGINES = ["NumPy", "Rust"]
+ENGINES = ["NumPy", pytest.param("Rust", marks=pytest.mark.rust_engine)]
 CylinderTable = tuple[float, float, NDArray[np.float64]]  # (log10 Fourier min, log10 step, response values)
 DIFFUSIVITY, CONDUCTIVITY = 1.15e-6, 2.8
 
@@ -69,7 +59,7 @@ def test_cylinder_table_limits(cylinder_response: CylinderTable) -> None:
 @pytest.mark.parametrize("name", ENGINES)
 def test_self_response_vs_independent_quadrature(name: str, cylinder_response: CylinderTable) -> None:
     """F_ii for a straight element vs scipy quad of the FLS midpoint integral (line-source regime)."""
-    backend = _engine(name)
+    backend = get_backend(name)
     segment_length, radius = 50.0, 0.1
     segments = SegmentArrays(np.array([[0, 0, -1000.0]]), np.array([[0, 0, -1050.0]]), np.array([radius]))
     times = np.array([180.0, 720.0]) * 86400.0
@@ -101,7 +91,7 @@ def test_self_response_vs_independent_quadrature(name: str, cylinder_response: C
 @pytest.mark.parametrize("name", ENGINES)
 def test_pair_response_vs_independent_quadrature(name: str, cylinder_response: CylinderTable) -> None:
     """Parallel offset segments: neighbour kernel vs scipy quad (incl. image source)."""
-    backend = _engine(name)
+    backend = get_backend(name)
     segment_starts = np.array([[0, 0, -100.0], [0, 8.0, -100.0]])
     segment_ends = np.array([[0, 0, -150.0], [0, 8.0, -150.0]])
     segments = SegmentArrays(segment_starts, segment_ends, np.array([0.1, 0.1]))
@@ -130,12 +120,13 @@ def test_pair_response_vs_independent_quadrature(name: str, cylinder_response: C
     assert tables.pair_step_response[0, 0] == pytest.approx(reference, rel=1e-6)
 
 
+@pytest.mark.rust_engine
 @pytest.mark.parametrize("name", ["Rust"])
 def test_compiled_engines_match_numpy_reference(
     name: str, branched: SegmentArrays, cylinder_response: CylinderTable
 ) -> None:
     """Compiled engine tables, history and field agree with the NumPy reference."""
-    backend = _engine(name)
+    backend = get_backend(name)
     reference = get_backend("NumPy")
     opts = KernelOptions(screening_tolerance=1e-9)
     times = time_grid(6 * 3600.0, 30 * 86400.0, 16)
@@ -255,11 +246,12 @@ def test_merging_conserves_energy_and_stays_close(branched: SegmentArrays) -> No
     )
 
 
+@pytest.mark.rust_engine
 def test_rust_history_and_merging_match_numpy(
     branched: SegmentArrays, cylinder_response: CylinderTable
 ) -> None:
     """Rust history term and block merging agree with the NumPy reference."""
-    backend, reference = _engine("Rust"), get_backend("NumPy")
+    backend, reference = get_backend("Rust"), get_backend("NumPy")
     opts = KernelOptions(screening_tolerance=1e-9)
     times = time_grid(3600.0, 200 * 86400.0, 32)
     tables = backend.build_response_tables(
@@ -300,7 +292,7 @@ def test_line_source_self_response(name: str) -> None:
     """
     from clg_sam.rock_sbt import line_source_table
 
-    backend = _engine(name)
+    backend = get_backend(name)
     segment_length, radius = 50.0, 0.1
     segments = SegmentArrays(np.array([[0, 0, -1000.0]]), np.array([[0, 0, -1050.0]]), np.array([radius]))
     times = np.array([0.1, 1.0, 30.0]) * 86400.0
@@ -333,7 +325,7 @@ def test_line_source_self_response(name: str) -> None:
 @pytest.mark.parametrize("name", ENGINES)
 def test_ground_surface_conditions(name: str, cylinder_response: CylinderTable) -> None:
     """Isothermal surface lowers, insulated surface raises the response by the same image term."""
-    backend = _engine(name)
+    backend = get_backend(name)
     segments = SegmentArrays(
         np.array([[0, 0, -20.0], [0, 5.0, -20.0]]),
         np.array([[0, 0, -70.0], [0, 5.0, -70.0]]),
@@ -364,7 +356,7 @@ def test_ground_surface_conditions(name: str, cylinder_response: CylinderTable) 
 @pytest.mark.parametrize("name", ENGINES)
 def test_field_matches_wall_temperature_on_borehole(name: str) -> None:
     """The 3D field at an element's wall reproduces the table-based wall temperature (far from ends)."""
-    backend = _engine(name)
+    backend = get_backend(name)
     z = np.linspace(-500, -1500, 21)
     segments = SegmentArrays(
         np.c_[np.zeros(20), np.zeros(20), z[:-1]], np.c_[np.zeros(20), np.zeros(20), z[1:]], np.full(20, 0.1)

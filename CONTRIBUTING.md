@@ -7,12 +7,12 @@ This page is for people who change the code. To use CLG-SAM, see the [README](RE
 You need [uv](https://docs.astral.sh/uv/) and a stable Rust toolchain. [just](https://just.systems) comes with the project as a dev dependency: run the recipes as `uv run just <recipe>`, or as `just <recipe>` once `.venv` is activated.
 
 ```bash
-just setup        # uv sync (builds the Rust engine) and installs the git hooks
+uv run just setup   # once: uv sync (builds the Rust engine) and installs the git hooks
 ```
 
 Run `just setup` once per clone, and again after you move or rename the folder: the environment and the git hooks store absolute paths.
 
-Without a Rust toolchain, set `export UV_NO_GROUP=rust` (for example in your shell profile) so that uv does not try to build the engine, and set `engines: ["NumPy"]` under `simulation` in your input files. The test suite compares the two engines, so `just check` needs the Rust engine.
+Without a Rust toolchain, set `export UV_NO_GROUP=rust` (for example in your shell profile) so that uv does not try to build the engine, and set `engines: ["NumPy"]` under `simulation` in your input files. The tests that run the Rust engine (marker `rust_engine`) are then skipped; CI builds the engine and runs them all.
 
 ## Checks
 
