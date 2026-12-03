@@ -2,7 +2,7 @@
 
 CLG-SAM (Closed Loop Geothermal – Semi Analytical Model) simulates closed-loop geothermal wells (Advanced Geothermal Systems, AGS) over months to decades. It models the wellbore as a 1D transient hydraulic–thermal network and couples it to a semi-analytical **Slender-Body-Theory (SBT)** rock model. It covers heat production and seasonal thermal storage, with water or supercritical CO₂.
 
-CLG-SAM is part of [FlexGeo](https://github.com/GEG-ETHZ/flexgeo), developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
+CLG-SAM is developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
 
 ## Features
 
@@ -36,8 +36,8 @@ The full source layout is in [CONTRIBUTING.md](CONTRIBUTING.md#source-layout).
 You need [uv](https://docs.astral.sh/uv/) and a stable [Rust toolchain](https://rustup.rs). [just](https://just.systems) is optional; it gives short commands.
 
 ```bash
-git clone https://github.com/GEG-ETHZ/flexgeo.git
-cd flexgeo/CLG-SAM
+git clone https://github.com/GEG-ETHZ/CLG-SAM.git
+cd CLG-SAM
 uv sync                      # creates .venv and builds the Rust engine
 ```
 

@@ -7,11 +7,28 @@ adopt SemVer strictly.
 
 ## [In Development]
 
-*(Nothing yet.)*
+Standalone repository: CLG-SAM moves to its own repository, GEG-ETHZ/CLG-SAM, with the
+group's checks and CI.
 
-## PR #47 — 2026-12-02: Strict checks and descriptive names
+### Changed
 
-[Pull request](https://github.com/GEG-ETHZ/flexgeo/pull/47). Results are bit-identical with both engines.
+- Checks follow the GEG group setup: `just setup`, `fix`, `lint`, `typecheck`, `test` and
+  `check` for Python; `just rust` and `just rust-fix` for the Rust engine.
+- Git hooks: ruff, mypy and gitleaks on every commit, a commit-message check, gitleaks on
+  push. Tests no longer run as a push hook; they run in `just check` and in CI.
+- CI (`.github/workflows/ci.yml`): one job runs `just check`, one runs `just rust`.
+- Agent instructions move from `CLAUDE.md` to `AGENTS.md`.
+
+### Removed
+
+- `just fmt` (use `just fix` and `just rust-fix`) and the direnv setup (`.envrc`).
+
+The entries below are pull requests of GEG-ETHZ/flexgeo, where CLG-SAM started. That
+repository is internal, so they name the pull requests without a link.
+
+## flexgeo PR #47 — 2026-12-02: Strict checks and descriptive names
+
+Pull request GEG-ETHZ/flexgeo#47. Results are bit-identical with both engines.
 
 ### Changed
 
@@ -60,7 +77,7 @@ No aliases are kept; there are no earlier users.
 - Removed: the readers for result files written before these changes, and the aliases
   `viz.plot_ags_3d` (use `plot_3d`) and `node_along_hole` (use `geometry.along_hole_coordinate`).
 
-## PR #1 — 2026-11-03
+## flexgeo PR #1 — 2026-11-03: First version
 
 ### Added
 
@@ -77,4 +94,4 @@ No aliases are kept; there are no earlier users.
 
 <!-- Version comparison links — verify and update when cutting a release.
      Label is [Unreleased] (not [In Development]) so changelog tooling recognises it. -->
-[Unreleased]: https://github.com/GEG-ETHZ/flexgeo/commits/main
+[Unreleased]: https://github.com/GEG-ETHZ/CLG-SAM/commits/main
