@@ -1,0 +1,57 @@
+# AGENTS.md
+
+CLG-SAM (Closed Loop Geothermal - Semi Analytical Model) simulates closed-loop (AGS)
+geothermal wells: a transient wellbore hydraulic-thermal model coupled to a
+Slender-Body-Theory (SBT) rock model. The SBT convolution runs in a Rust engine (PyO3);
+a NumPy implementation of the same algorithm is the accuracy reference.
+
+The group's rules for code (branches, commits, checks, secrets) are in geg-ops:
+[https://ops.geg.ethz.ch/computing/code/](https://ops.geg.ethz.ch/computing/code/). This file holds only what is specific to this repository.
+
+## Commands
+
+`just` is a dev dependency: run the recipes as `uv run just <recipe>`, or as `just <recipe>`
+once `.venv` is activated.
+
+```bash
+just setup            # once per clone: dependencies (builds the Rust engine) and git hooks
+just fix              # format and autofix Python; the only Python recipe that changes files
+just check            # Python: ruff, mypy, pytest (about 4 minutes)
+just lint typecheck   # fast check without the tests
+just test -k name     # arguments go to pytest
+just rust             # Rust engine: rustfmt --check, clippy (warnings are errors), cargo test
+just rust-fix         # format the Rust engine
+just check rust       # everything CI runs
+uv run clg-sam run examples/uloop_circulation_10yr.yaml   # one case
+```
+
+Without a Rust toolchain, set `export UV_NO_GROUP=rust` so that uv does not try to build the
+engine, and set `engines: ["NumPy"]` under `simulation` in the input file. The test suite
+compares the two engines, so `just check` needs the Rust engine.
+
+## Layout
+
+- `src/clg_sam/`: Python package (CLI, input files in `io/`, simulation in
+  `orchestrator.py`, `fluid_dynamics.py`, `rock_sbt.py`, engine adapters in `backends/`,
+  figures in `viz/`)
+- `engines/rust_engine/`: Rust crate `clg_sam_rust_engine`, built by maturin through the uv
+  dependency group `rust`
+- `examples/`: ready-to-run input files and `run_examples.py`
+- `validation/`: comparison with NREL SBT (needs `SupplementaryMaterial/`, local only)
+- `docs/`: METHODOLOGY, INPUT_FILE, POSTPROCESSING, ENGINE_SPEC, VALIDATION_AND_BENCHMARK
+- `README.md` is the user landing page; developer material goes in `CONTRIBUTING.md`
+
+## Conventions
+
+- Work on a branch; `main` changes through pull requests. The hooks refuse commits to
+  `main` and `develop`. Never `--no-verify`.
+- Conventional commits with a scope, saying why; no AI attribution.
+- Dependencies with `uv add` (`uv add --dev` for tools); commit `uv.lock`.
+- The Rust and NumPy engines implement the same algorithm (`docs/ENGINE_SPEC.md`) and must
+  agree to round-off: change both together.
+- Names and units follow `CONTRIBUTING.md` (descriptive names, SI units, temperatures in °C).
+- Update `docs/` together with the code it describes, and `CHANGELOG.md` for every pull
+  request into `main`.
+- Never commit `SupplementaryMaterial/`: papers and third-party code under other licences.
+- `TANGO` in the docs is the ETH techno-economic simulator that exchanges cases with CLG-SAM
+  as JSON.
