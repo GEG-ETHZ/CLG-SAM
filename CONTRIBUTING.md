@@ -4,25 +4,27 @@ This page is for people who change the code. To use CLG-SAM, see the [README](RE
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/), [just](https://just.systems) (`brew install just`) and a stable Rust toolchain. Run everything in the `CLG-SAM/` folder of the flexgeo repository.
+You need [uv](https://docs.astral.sh/uv/) and a stable Rust toolchain. [just](https://just.systems) comes with the project as a dev dependency: run the recipes as `uv run just <recipe>`, or as `just <recipe>` once `.venv` is activated.
 
 ```bash
-just setup        # uv sync (builds the Rust engine), approves direnv, installs the git hooks
+just setup        # uv sync (builds the Rust engine) and installs the git hooks
 ```
 
 Run `just setup` once per clone, and again after you move or rename the folder: the environment and the git hooks store absolute paths.
 
-With [direnv](https://direnv.net), the environment activates when you `cd` into the folder, and `python` and `CLG-SAM` work without `uv run`.
+Without a Rust toolchain, set `export UV_NO_GROUP=rust` (for example in your shell profile) so that uv does not try to build the engine, and set `engines: ["NumPy"]` under `simulation` in your input files. The test suite compares the two engines, so `just check` needs the Rust engine.
 
 ## Checks
 
 ```bash
-just check        # format, lint, type-check, test (or one at a time: just fmt | lint | typecheck | test)
+just check        # Python: lint, type-check, test (or one at a time: just lint | typecheck | test)
+just rust         # Rust engine: rustfmt --check, clippy, cargo test
+just fix          # format and autofix Python (just rust-fix formats Rust)
 ```
 
-`just check` covers both languages: ruff, mypy and pytest for Python; rustfmt, clippy (warnings are errors) and `cargo test` for the Rust engine. The Rust checks need the two toolchain components once: `rustup component add rustfmt clippy`. Rust lines follow the same 110-character limit as Python (`engines/rust_engine/rustfmt.toml`).
+`just check` runs ruff, mypy and pytest for Python; `just rust` runs rustfmt, clippy (warnings are errors) and `cargo test` for the Rust engine. Run `just check rust` before you open a pull request: CI runs both. The Rust checks need the two toolchain components once: `rustup component add rustfmt clippy`. Rust lines follow the same 110-character limit as Python (`engines/rust_engine/rustfmt.toml`).
 
-The git hooks run ruff on every commit, and mypy and pytest on every push. They block direct commits to `main` and `develop`. The full test suite takes about 4 minutes. CI (`.github/workflows/ci.yml` at the repository root) runs the same checks on every pull request.
+On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check the commit message; on every push, gitleaks scans the commits not yet pushed. They block direct commits to `main` and `develop`. Tests are not a hook: the full suite takes about 4 minutes, so it runs in `just check` and in CI. CI (`.github/workflows/ci.yml`) runs `just check` and `just rust` on every pull request.
 
 ## Names and units
 

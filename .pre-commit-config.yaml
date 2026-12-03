@@ -1,10 +1,27 @@
-# See https://pre-commit.com for more information
-# See https://pre-commit.com/hooks.html for more hooks
-default_stages: [pre-commit, pre-push]
+# Git hooks, run by prek (`just setup` installs them). Tests are not a hook: they
+# run in `just check` and in CI.
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+# Stop at the first failing hook, so the branch guard reports before anything slow runs.
+fail_fast: true
 
 repos:
-  # Fast checks (run on both commit and push just to be safe); ruff from uv.lock,
-  # so the hooks, `just check` and CI use the same version
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # Changes reach main and develop through pull requests only.
+      - id: no-commit-to-branch
+        args: [--branch, main, --branch, develop]
+        stages: [pre-commit, pre-push]
+      - id: trailing-whitespace
+        exclude: "dvc\\.lock"  # written by DVC; changing it corrupts the provenance record
+      - id: end-of-file-fixer
+        exclude: "dvc\\.lock"
+      - id: check-yaml
+        exclude: "dvc\\.lock"
+      - id: check-added-large-files
+
+  # ruff from uv.lock, so the hook, `just lint` and CI run the same version.
   - repo: local
     hooks:
       - id: ruff-check
@@ -12,43 +29,45 @@ repos:
         entry: uv run ruff check --fix
         language: system
         types_or: [python, pyi]
+        require_serial: true
       - id: ruff-format
         name: ruff format
         entry: uv run ruff format
         language: system
         types_or: [python, pyi]
+        require_serial: true
 
-  # Strict/Slow checks (run ONLY on push)
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      # Scans what is staged.
+      - id: gitleaks
+        stages: [pre-commit]
+      # Scans every local commit not yet on a remote, so a commit made before the
+      # hooks were installed is caught before it leaves.
+      - id: gitleaks
+        name: gitleaks (commits about to be pushed)
+        entry: gitleaks git --redact --verbose --log-opts="--all --not --remotes"
+        always_run: true
+        stages: [pre-push]
+
+  # Commit messages carry no AI attribution (geg-ops computing/code/commits.md).
+  - repo: local
+    hooks:
+      - id: no-agent-coauthors
+        name: no AI attribution (Co-Authored-By, Generated with)
+        language: pygrep
+        stages: [commit-msg]
+        args: [--ignore-case]
+        entry: '(co-authored-by:.*|generated (with|by) \[?)(claude|anthropic|copilot|cursor|gemini|codex|chatgpt|openai)'
+
+  # mypy on every commit; its cache keeps repeat runs fast.
   - repo: local
     hooks:
       - id: mypy
         name: mypy
-        entry: uv run mypy
+        entry: uv run mypy .
         language: system
-        types: [python]
+        types_or: [python, pyi]
         pass_filenames: false
-        stages: [pre-push]
-
-  # Built-in hooks
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
-    hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
-      - id: check-yaml
-      - id: check-added-large-files
-        exclude: ^uv\.lock$
-      - id: no-commit-to-branch # blocks commits AND pushes to main/develop
-        args: [--branch, main, --branch, develop]
-        stages: [pre-commit, pre-push]
-
-  # Tests (run ONLY on push)
-  - repo: local
-    hooks:
-      - id: pytest
-        name: Run test suite
-        entry: uv run pytest -v
-        language: system
-        files: '\.(py|rs|toml|yaml|yml|lock)$'
-        pass_filenames: false
-        stages: [pre-push]
+        require_serial: true
