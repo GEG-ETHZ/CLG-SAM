@@ -122,33 +122,6 @@ def _plt() -> ModuleType:
     return plt
 
 
-def plot_geometry(network: FlowNetwork, path: str | Path | None = None, ax: Any = None) -> Any:
-    """Plot the branches of ``network`` in 3D; saves to ``path`` if given. Returns the (3D) axes."""
-    plt = _plt()
-    own = ax is None
-    if own:
-        fig = plt.figure(figsize=(7, 6))
-        ax = fig.add_subplot(111, projection="3d")
-    for branch in network.branches:
-        cells = branch.cells
-        points = np.vstack(
-            [
-                network.node_xyz[network.cell_upstream_node[cells[0]]],
-                network.node_xyz[network.cell_downstream_node[cells]],
-            ]
-        )
-        ax.plot(points[:, 0], points[:, 1], points[:, 2], "-o", ms=2, lw=1.5, label=branch.name)
-    ax.set_xlabel("x [m]")
-    ax.set_ylabel("y [m]")
-    ax.set_zlabel("z [m]")
-    ax.legend(fontsize=7)
-    if own and path:
-        ax.figure.tight_layout()
-        ax.figure.savefig(path, dpi=130)
-        plt.close(ax.figure)
-    return ax
-
-
 def plot_time_series(results: Sequence[SimulationResult], path: str | Path, title: str = "") -> None:
     """Production temperature, pressures and heat rate for one or more results (overlayed)."""
     plt = _plt()
