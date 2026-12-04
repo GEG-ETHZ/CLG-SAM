@@ -7,7 +7,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
-from clg_sam import CoaxialWell, MultilateralULoop
+from clg_sam import CoaxialWell, MultilateralULoop, Simulator
 from clg_sam.cli import main as cli
 from clg_sam.io import (
     InputError,
@@ -16,6 +16,7 @@ from clg_sam.io import (
     read_input,
     read_results,
     template_path,
+    write_outputs,
     write_template,
 )
 from clg_sam.workflow import run_case
@@ -338,3 +339,34 @@ def test_operation_file_with_daily_cycles(tmp_path: Path) -> None:
     d["operation_file"] = "bad.csv"
     with pytest.raises(InputError, match="operation_file row 1"):
         load_case(d, base_dir=tmp_path)
+
+
+def test_unconverged_steps_warn() -> None:
+    """A step that stops at the iteration limit is reported, not only flagged in the result."""
+    d = _small()
+    d.setdefault("solver", {})["max_iterations"] = 1  # convergence needs at least two iterations
+    case = load_case(d)
+    with pytest.warns(UserWarning, match="time steps did not converge"):
+        result = Simulator(case.config).run()
+    assert not result.converged.any()
+
+
+def test_loading_without_the_stored_engine_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """When the engine that wrote a result is missing, loading falls back to NumPy and says so."""
+    import clg_sam.backends
+
+    case = load_case(_small())
+    master = write_outputs(Simulator(case.config).run(), tmp_path / "out", case=case)[0]
+    real_get_backend = clg_sam.backends.get_backend
+    calls: list[str] = []
+
+    def stored_engine_missing(name: str) -> Any:
+        calls.append(name)
+        if len(calls) == 1:
+            raise ImportError("engine not built")
+        return real_get_backend(name)
+
+    monkeypatch.setattr(clg_sam.backends, "get_backend", stored_engine_missing)
+    with pytest.warns(UserWarning, match="engine is not available here"):
+        loaded = load_results(master)
+    assert "NumPy" in loaded

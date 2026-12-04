@@ -9,6 +9,29 @@ adopt SemVer strictly.
 
 *(Nothing yet.)*
 
+## PR #3 — 2026-12-04: Readable figures and two new warnings
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/3).
+
+### Added
+
+- README: the example U-loop in the interactive 3D viewer, below the scheme figure.
+- A warning when time steps do not converge (before, only `result.converged` and the verbose
+  output showed it).
+- A warning when a saved result is loaded without the engine that wrote it and the NumPy
+  engine rebuilds the rock model instead.
+
+### Fixed
+
+- Scheme figure: the inlet and outlet labels and "ground surface" stay inside the plot.
+- Wellhead figure: period names no longer overlap when periods are short, and a comparison
+  names every well in its title, not only the first.
+
+### Removed
+
+- `utils.plot_geometry`, which nothing used (`viz.plot_3d` and `viz.plot_schematic` draw the
+  geometry).
+
 ## PR #2 — 2026-12-04: Landing-page README
 
 [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/2).
