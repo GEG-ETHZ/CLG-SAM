@@ -29,9 +29,11 @@ dev = [
     "ruff~=0.15",  # linter and formatter
     "prek>=0.3.13",  # git hook management
     "types-PyYAML",  # type stubs for mypy
+    "rust-just>=1.40",  # task runner (just)
 ]
 # Rust engine, built from engines/rust_engine with maturin (needs a Rust toolchain). Without it
-# (uv sync --no-group rust), the NumPy engine is used and the Rust tests are skipped.
+# (UV_NO_GROUP=rust), input files must set engines: ["NumPy"], and the tests that compare the
+# two engines fail.
 rust = ["clg-sam-rust-engine"]
 
 [tool.uv]
@@ -55,15 +57,14 @@ testpaths = ["tests"]
 addopts = "-v --tb=short"
 
 [tool.ruff]
-target-version = "py310"
 line-length = 110
 src = ["src"]
-extend-exclude = ["SupplementaryMaterial", "engines/rust_engine/target"]
+# *.md: keep the hand-aligned code examples in README and docs as they are
+extend-exclude = ["*.md", "SupplementaryMaterial", "engines/rust_engine/target"]
 
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
-exclude = ["*.md"]   # keep the hand-aligned examples in README and docs
 
 [tool.ruff.lint]
 select = [
@@ -80,14 +81,7 @@ select = [
     "UP",   # pyupgrade
     "W",    # pycodestyle warnings
 ]
-ignore = [
-    "D400",
-    "D415",
-    "D205",
-]
-
-[tool.ruff.lint.isort]
-known-first-party = ["clg_sam"]
+ignore = ["D205", "D400", "D415"]
 
 [tool.ruff.lint.per-file-ignores]   # otherwise ruff shows "imported but unused" error
 "__init__.py" = ["F401"]
@@ -99,10 +93,9 @@ convention = "google"
 [tool.mypy]
 python_version = "3.11"
 files = ["src", "tests", "examples", "validation"]
-warn_return_any = true
 warn_unused_configs = true
-# Same strict checks as the rest of the repository.
 strict = true
+exclude_gitignore = true  # skip SupplementaryMaterial/ and build output, as git does
 
 [[tool.mypy.overrides]]
 module = ["CoolProp.*", "h5py.*", "scipy.*", "mpl_toolkits.*", "pandas.*", "tomli", "clg_sam_rust_engine"]
