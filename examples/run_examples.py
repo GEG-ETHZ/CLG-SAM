@@ -99,7 +99,7 @@ for name in CASES:
         if key.startswith("rock_heat_") and key != "rock_heat_J"
     )
     print(
-        f"  outlet temperature at the end {r.outlet_temperature[-1]:.2f} °C, "
+        f"  outlet temperature at the end {r.outlet_temperature[-1]:.2f} degC, "
         f"mean travel time {mean_travel_time_hours:.1f} h, "
         f"energy per period [MWh]: {{{per_period}}}"
     )

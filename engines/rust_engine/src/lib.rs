@@ -1,7 +1,7 @@
-//! clg_sam_rust_engine — Rust backend for the CLG-SAM simulator.
+//! clg_sam_rust_engine: Rust backend for the CLG-SAM simulator.
 //!
 //! The crate is split into
-//! * [`special`]     erfc and Gauss–Legendre rules,
+//! * [`special`]     erfc and Gauss-Legendre rules,
 //! * [`greens`]      SBT self / neighbour Green's functions and the
 //!   step-response tables on a logarithmic time grid,
 //! * [`convolution`] the history term (superposition of past heat pulses), pulse

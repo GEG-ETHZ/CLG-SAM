@@ -160,7 +160,7 @@ def test_output_formats(results: Results, tmp_path: Path, fmt: str) -> None:
     assert files and all(f.exists() for f in files)
     r = results["Rust"]
     if fmt == "csv":
-        with open(tmp_path / "data" / "Rust" / "wellhead.csv") as fh:
+        with open(tmp_path / "data" / "Rust" / "wellhead.csv", encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh))
         assert len(rows) == r.time.size and float(rows[-1]["outlet_temperature_C"]) == pytest.approx(
             r.outlet_temperature[-1], abs=1e-6
@@ -170,7 +170,7 @@ def test_output_formats(results: Results, tmp_path: Path, fmt: str) -> None:
         )
         assert fluid_temperature_table.shape == (r.time.size, 2 + r.network.n_nodes)
     if fmt == "json":
-        summary = json.loads((tmp_path / "data" / "Rust" / "summary.json").read_text())
+        summary = json.loads((tmp_path / "data" / "Rust" / "summary.json").read_text(encoding="utf-8"))
         assert summary["backend"] == "Rust" and summary["steps"] == r.time.size
 
 
@@ -260,7 +260,7 @@ def test_paraview_export(results: Results, tmp_path: Path) -> None:
     files = write_outputs(results, tmp_path / "case", formats=("paraview",))
     pv = tmp_path / "case" / "paraview"
     assert pv / "wells.pvd" in files
-    pvd = (pv / "wells.pvd").read_text()
+    pvd = (pv / "wells.pvd").read_text(encoding="utf-8")
     assert pvd.count("<DataSet") == r.time.size and 'file="wells_0000.vtp"' in pvd
     last = sorted(pv.glob("wells_*.vtp"))[-1]
     np.testing.assert_array_equal(_vtk_array(last, "fluid_temperature_C"), r.node_temperature[-1])
@@ -290,7 +290,7 @@ def test_full_report(results: Results, tmp_path: Path) -> None:
     figs = sorted(path.name for path in (tmp_path / "case" / "figures").glob("*.png"))
     assert any("wellhead" in f for f in figs) and any("runtime" in f for f in figs)
     assert not any("schematic" in f for f in figs)  # only the requested figures
-    assert "Isolated engine kernels" in report.read_text()
-    html = (tmp_path / "case" / "viewer.html").read_text()
+    assert "Isolated engine kernels" in report.read_text(encoding="utf-8")
+    html = (tmp_path / "case" / "viewer.html").read_text(encoding="utf-8")
     assert '"node_xyz"' in html and "data:image/png;base64," in html  # figures embedded for the View menu
     assert html.count('"title"') >= 2

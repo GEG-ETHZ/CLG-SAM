@@ -58,7 +58,7 @@ pub struct Rock {
 /// `build_response_tables` and `rock_temperature_change`.
 #[derive(Clone, Copy, Debug)]
 pub struct KernelOptions {
-    /// Gauss–Legendre points per panel for the segment integrals.
+    /// Gauss-Legendre points per panel for the segment integrals.
     pub gauss_points: usize,
     /// Use the single point-source approximation when the centre distance
     /// exceeds `point_source_ratio * L_j` (Beckers' SoverL limit).

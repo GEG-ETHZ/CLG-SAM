@@ -3,9 +3,9 @@
 The page has a **View** menu with
 
 * an interactive 3D view of the loop (time slider; fluid temperature, rock-wall
-  temperature or heat flux) and the wellhead time series — needs internet for
+  temperature or heat flux) and the wellhead time series: needs internet for
   plotly.js (loaded from a CDN);
-* every figure passed in ``figures`` — embedded in the file, so they also work
+* every figure passed in ``figures``: embedded in the file, so they also work
   offline and the HTML can be e-mailed or archived on its own.
 
 Nothing in CLG-SAM depends on it; the same data are in the CSV/JSON/HDF5
@@ -52,7 +52,7 @@ def scene(result: SimulationResult, max_frames: int = 240) -> dict[str, Any]:
         return np.round(np.asarray(values, dtype=float), decimals).tolist()
 
     return {
-        "title": f"CLG-SAM — {net.topology} ({result.backend})",
+        "title": f"CLG-SAM: {net.topology} ({result.backend})",
         "topology": net.topology,
         "node_xyz": rounded(net.node_xyz, 2),
         "branches": branches,
@@ -112,7 +112,7 @@ def write_viewer(
     from .plots import _one
 
     result = _one(results, engine)
-    template = (Path(__file__).parent / "viewer_template.html").read_text()
+    template = (Path(__file__).parent / "viewer_template.html").read_text(encoding="utf-8")
     data = json.dumps(_jsonable(scene(result, max_frames)), separators=(",", ":"))
     mime = {".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
     figs = []
@@ -125,5 +125,5 @@ def write_viewer(
     html = template.replace("/*__SCENE__*/null", data).replace("/*__FIGS__*/[]", json.dumps(figs))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(html)
+    path.write_text(html, encoding="utf-8")
     return path

@@ -386,7 +386,7 @@ def test_field_matches_wall_temperature_on_borehole(name: str) -> None:
 
 @pytest.mark.parametrize("n", [1, 2, 3, 6, 8, 12, 20])
 def test_golub_welsch_rule_matches_numpy_leggauss(n: int) -> None:
-    """Golub–Welsch Gauss–Legendre rule (shared by all engines) vs NumPy's independent implementation."""
+    """Golub-Welsch Gauss-Legendre rule (shared by all engines) vs NumPy's independent implementation."""
     from clg_sam.backends.numpy_backend import gauss_legendre
 
     nodes, weights = gauss_legendre(n)

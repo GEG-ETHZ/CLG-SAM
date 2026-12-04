@@ -2,39 +2,39 @@
 march, and the implicit energy / rock-coupling system for one time step.
 
 Governing equations for every cell c (upstream node u, downstream node d,
-mass flow ṁ_c, area A_c, length L_c, elevation change Δz_c):
+mass flow mdot_c, area A_c, length L_c, elevation change dz_c):
 
 Momentum (quasi-steady: pressure waves relax in seconds, far below the time
 step), integrated over the cell:
 
-    p_d = p_u - ρ̄ g Δz - f L G|G| / (2 ρ̄ D_h) - G² (1/ρ_d - 1/ρ_u),   G = ṁ_c / A_c
+    p_d = p_u - rhobar g dz - f L G|G| / (2 rhobar D_h) - G^2 (1/rho_d - 1/rho_u),   G = mdot_c / A_c
 
 with the Darcy factor f from Churchill (1977, all regimes, default),
-Colebrook–White (Newton-solved) or Haaland, and the exact laminar
+Colebrook-White (Newton-solved) or Haaland, and the exact laminar
 concentric-annulus correction. Hydrostatic, friction and acceleration
 pressure changes are all retained.
 
 Energy (transient, total-energy form, enthalpy as thermodynamic variable):
 
-    ρ_d A L (h_d - h_d^old)/Δt + ṁ_c [h_d - h_u + (v_d² - v_u²)/2 + g Δz]
+    rho_d A L (h_d - h_d^old)/dt + mdot_c [h_d - h_u + (v_d^2 - v_u^2)/2 + g dz]
         = L ( q_rock + q_wall )
 
 q_rock is the heat flow per metre from the rock (SBT unknown) and
 q_wall the conjugate exchange with the other coaxial channel. Heat
-exchange uses the cell temperature T̄ = θ_c T_d + (1-θ_c) T_u with
-θ_c = θ + (1-θ) S_c/(S_c + ṁ_c), S_c = ρAL/Δt: centred (θ = 1/2) for
+exchange uses the cell temperature Tbar = theta_c T_d + (1-theta_c) T_u with
+theta_c = theta + (1-theta) S_c/(S_c + mdot_c), S_c = rhoAL/dt: centred (theta = 1/2) for
 convection-dominated cells, the well-mixed outlet node for stagnant ones. The enthalpy is
-linearised around the latest iterate, h ≈ h* + c_p* (T - T*), which converges to the exact CoolProp enthalpy
-balance (including Joule–Thomson and pseudo-critical c_p variation) at the
+linearised around the latest iterate, h ~= h* + c_p* (T - T*), which converges to the exact CoolProp enthalpy
+balance (including Joule-Thomson and pseudo-critical c_p variation) at the
 fixed point. Storage uses donor-cell (fully implicit, upwind) differencing,
 which is monotone for any Courant number.
 
 Rock coupling for each rock element r in contact with cell c:
 
-    R_c q_r + Σ_j A_rj q_j + T̄_c = T0_r - h_r
+    R_c q_r + sum_j A_rj q_j + Tbar_c = T0_r - h_r
 
 with the radial resistance network R_c (film + casing + cement) and the SBT
-current-pulse matrix A and history term h. docs/METHODOLOGY.md §5 maps these
+current-pulse matrix A and history term h. docs/METHODOLOGY.md section 5 maps these
 symbols to the names in the code.
 """
 
@@ -87,10 +87,10 @@ class OperatingPointError(RuntimeError):
 
 
 def annulus_laminar_factor(radius_ratio: ArrayOrFloat) -> FloatArray:
-    """f·Re / 64 for fully developed laminar flow in a concentric annulus (D_h based).
+    """f*Re / 64 for fully developed laminar flow in a concentric annulus (D_h based).
 
-    Exact solution with the radius ratio κ = r_i / r_o: f Re = 64 (1-κ)² / (1 + κ² - (1-κ²)/ln(1/κ));
-    →1 for κ→0, →1.5 for κ→1.
+    Exact solution with the radius ratio kappa = r_i / r_o:
+    f Re = 64 (1-kappa)^2 / (1 + kappa^2 - (1-kappa^2)/ln(1/kappa)); ->1 for kappa->0, ->1.5 for kappa->1.
     """
     ratio = np.clip(np.asarray(radius_ratio, dtype=float), 1e-9, 1 - 1e-9)
     factor = (1 - ratio) ** 2 / (1 + ratio**2 - (1 - ratio**2) / np.log(1 / ratio))
@@ -116,7 +116,7 @@ def friction_colebrook(
     laminar_reynolds: float = 2300.0,
     turbulent_reynolds: float = 4000.0,
 ) -> FloatArray:
-    """Colebrook–White solved by Newton iteration on x = 1/sqrt(f); laminar 64φ/Re; linear blend."""
+    """Colebrook-White solved by Newton iteration on x = 1/sqrt(f); laminar 64*phi/Re; linear blend."""
     reynolds = np.maximum(np.asarray(reynolds, dtype=float), 1e-6)
     relative_roughness = np.broadcast_to(relative_roughness, np.shape(reynolds))
     turbulent_range_reynolds = np.maximum(reynolds, turbulent_reynolds)
@@ -148,7 +148,7 @@ def friction_haaland(
     laminar_reynolds: float = 2300.0,
     turbulent_reynolds: float = 4000.0,
 ) -> FloatArray:
-    """Haaland (1983) Darcy friction factor; laminar 64φ/Re; linear blend through the transition."""
+    """Haaland (1983) Darcy friction factor; laminar 64*phi/Re; linear blend through the transition."""
     reynolds = np.maximum(np.asarray(reynolds, dtype=float), 1e-6)
     turbulent_friction = (
         -1.8 * np.log10((relative_roughness / 3.7) ** 1.11 + 6.9 / np.maximum(reynolds, turbulent_reynolds))
@@ -286,9 +286,9 @@ def nusselt_annulus(
 ) -> FloatArray:
     """Concentric annulus, one wall heated (VDI Heat Atlas G2 / Gnielinski 2009).
 
-    With the radius ratio κ = r_i / r_o:
-    laminar: Nu_i = 3.66 + 1.2 κ^-0.8, Nu_o = 3.66 + 1.2 κ^0.5
-    turbulent: Nu_pipe(Re_Dh) × F_ann, F_i = 0.75 κ^-0.17, F_o = 0.9 - 0.15 κ^0.6
+    With the radius ratio kappa = r_i / r_o:
+    laminar: Nu_i = 3.66 + 1.2 kappa^-0.8, Nu_o = 3.66 + 1.2 kappa^0.5
+    turbulent: Nu_pipe(Re_Dh) x F_ann, F_i = 0.75 kappa^-0.17, F_o = 0.9 - 0.15 kappa^0.6
     """
     radius_ratio = np.clip(np.asarray(radius_ratio, dtype=float), 1e-3, 0.999)
     prandtl = np.asarray(prandtl, dtype=float)
@@ -311,7 +311,7 @@ def nusselt_annulus(
 def nusselt_dittus_boelter(
     reynolds: ArrayOrFloat, prandtl: ArrayOrFloat, laminar_nusselt: ArrayOrFloat
 ) -> FloatArray:
-    """Dittus–Boelter 0.023 Re^0.8 Pr^0.4 above Re = 2300, constant laminar value below.
+    """Dittus-Boelter 0.023 Re^0.8 Pr^0.4 above Re = 2300, constant laminar value below.
 
     This is the closure of the NREL SBT reference code (laminar: pipe 4,
     annulus outer wall 5, inner wall 6); offered for cross-validation.
@@ -343,7 +343,7 @@ class SolverOptions:
     heat_transfer_model: str = (
         "gnielinski"  # or "dittus-boelter" (NREL SBT closure), "jackson" (supercritical)
     )
-    # downstream-node weight θ of the exchange temperature in convection-dominated cells
+    # downstream-node weight theta of the exchange temperature in convection-dominated cells
     exchange_weight: float = 0.5
     max_iterations: int = 40
     temperature_tolerance: float = 1e-4  # [K]
@@ -734,7 +734,7 @@ class WellboreFluidSolver:
         Unknowns: enthalpy of every non-inlet node, the heat flow into the fluid (q_f) of every
         rock element and, when the layers store heat, the solid temperature (T_s) and the rock-face
         heat flow (q_r) of every rock element and the tube-wall temperature (T_w) of every coaxial
-        pair (symbols of docs/METHODOLOGY.md §5).
+        pair (symbols of docs/METHODOLOGY.md section 5).
         """
         if self._sys is not None:
             return self._sys
@@ -786,10 +786,10 @@ class WellboreFluidSolver:
     def exchange_weights(
         self, fluid_storage_coefficient: np.ndarray, cell_mass_flow: np.ndarray
     ) -> np.ndarray:
-        """Per-cell weight θ_c of the downstream node in the exchange temperature.
+        """Per-cell weight theta_c of the downstream node in the exchange temperature.
 
-        θ_c = θ + (1 - θ) S_c / (S_c + ṁ_c) with the storage coefficient
-        S_c = ρ A L / Δt: centred (θ) when convection dominates (second-order
+        theta_c = theta + (1 - theta) S_c / (S_c + mdot_c) with the storage coefficient
+        S_c = rho A L / dt: centred (theta) when convection dominates (second-order
         steady advection), the well-mixed outlet node when the cell is stagnant
         (shut-in), which removes the odd-even decoupling of the centred scheme.
         """
@@ -1218,14 +1218,15 @@ def solve_energy_numpy(system: dict[str, Any], coefficients: dict[str, Any]) -> 
     This is the reference implementation.
 
     ``system``: index arrays from ``WellboreFluidSolver._system``; ``coefficients``: arrays from
-    ``system_coefficients``. Rows, in order of the unknowns (symbols of docs/METHODOLOGY.md §5):
+    ``system_coefficients``. Rows, in order of the unknowns (symbols of docs/METHODOLOGY.md section 5):
 
     * energy of every non-inlet node (storage + convection exact in h; exchange temperatures
-      T̄_c = θ_c T_d + (1 - θ_c) T_u linearised as T = a + b h);
-    * rock elements: ``R q_f + T̄ + A q_f = T0 - h`` (no layer storage), or with storage
-      ``R_1 q_f + T̄ - T_s = 0``, ``(C/Δt) T_s + q_f - q_r = (C/Δt) T_s_old`` and
+      Tbar_c = theta_c T_d + (1 - theta_c) T_u linearised as T = a + b h);
+    * rock elements: ``R q_f + Tbar + A q_f = T0 - h`` (no layer storage), or with storage
+      ``R_1 q_f + Tbar - T_s = 0``, ``(C/dt) T_s + q_f - q_r = (C/dt) T_s_old`` and
       ``R_2 q_r + T_s + A q_r = T0 - h``;
-    * coaxial tube walls with storage: ``(C_w/Δt + g_a + g_t) T_w - g_a T̄_a - g_t T̄_t = (C_w/Δt) T_w_old``.
+    * coaxial tube walls with storage:
+      ``(C_w/dt + g_a + g_t) T_w - g_a Tbar_a - g_t Tbar_t = (C_w/dt) T_w_old``.
     """
     node_unknown_index = system["node_unknown_index"]
     cell_upstream_node, cell_downstream_node = system["cell_upstream_node"], system["cell_downstream_node"]

@@ -27,12 +27,12 @@ def read_trajectory(path: str | Path, start: ArrayLike = (0.0, 0.0, 0.0)) -> np.
     """Read a well path from CSV.
 
     Accepted headers (case-insensitive), the same names as the input-file keys:
-    * ``x_m, y_m, z_m`` — Cartesian stations, z up (or ``true_vertical_depth_m``, positive down,
+    * ``x_m, y_m, z_m``: Cartesian stations, z up (or ``true_vertical_depth_m``, positive down,
       instead of ``z_m``);
-    * ``measured_depth_m, inclination_deg, azimuth_deg`` — directional survey, converted by
+    * ``measured_depth_m, inclination_deg, azimuth_deg``: directional survey, converted by
       minimum curvature.
     """
-    with open(path, newline="") as fh:
+    with open(path, newline="", encoding="utf-8-sig") as fh:
         rows = list(csv.DictReader(fh))
     if not rows:
         raise ValueError(f"{path}: empty trajectory file")
@@ -138,7 +138,11 @@ def plot_time_series(results: Sequence[SimulationResult], path: str | Path, titl
         if k == 0:
             axes[1].plot(time_days, result.inlet_pressure / 1e5, color="0.5", lw=1, label="inlet")
         axes[2].plot(
-            time_days, result.rock_heat_flow / 1e6, line_style, lw=1.6, label=f"rock → fluid ({label})"
+            time_days,
+            result.rock_heat_flow / 1e6,
+            line_style,
+            lw=1.6,
+            label=f"rock \N{RIGHTWARDS ARROW} fluid ({label})",
         )
     first = results[0]
     for ax in axes:
@@ -153,7 +157,7 @@ def plot_time_series(results: Sequence[SimulationResult], path: str | Path, titl
                 )
         ax.grid(alpha=0.3)
         ax.legend(fontsize=8, loc="best")
-    axes[0].set_ylabel("temperature [°C]")
+    axes[0].set_ylabel("temperature [\N{DEGREE SIGN}C]")
     axes[1].set_ylabel("pressure [bar]")
     axes[2].set_ylabel("heat rate [MW]")
     axes[2].axhline(0, color="k", lw=0.6)
@@ -215,7 +219,7 @@ def plot_profiles(result: SimulationResult, steps: Iterable[int], path: str | Pa
             )
             axes[0].plot(distance[nodes], temperature[nodes], color=color, lw=1.3, label=label)
             axes[1].plot(distance[nodes], pressure[nodes] / 1e5, color=color, lw=1.3)
-    axes[0].set_ylabel("fluid temperature [°C]")
+    axes[0].set_ylabel("fluid temperature [\N{DEGREE SIGN}C]")
     axes[1].set_ylabel("pressure [bar]")
     axes[1].set_xlabel("distance along flow path [m]")
     for ax in axes:
@@ -253,7 +257,7 @@ def plot_field_slices(
         ax.set_title(title, fontsize=9)
         ax.set_xlabel(xlabel)
         ax.set_ylabel(ylabel)
-        fig.colorbar(im, ax=ax, label="rock ΔT vs. undisturbed geotherm [K]")
+        fig.colorbar(im, ax=ax, label="rock \N{GREEK CAPITAL LETTER DELTA}T vs. undisturbed geotherm [K]")
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
@@ -295,4 +299,4 @@ def write_json(obj: Any, path: str | Path) -> None:
             return o.tolist()
         return str(o)
 
-    Path(path).write_text(json.dumps(obj, indent=2, default=default))
+    Path(path).write_text(json.dumps(obj, indent=2, default=default), encoding="utf-8")

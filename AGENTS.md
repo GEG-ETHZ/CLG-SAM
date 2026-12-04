@@ -52,6 +52,9 @@ and on tags, or by hand: `gh workflow run wheels.yml --ref <branch>`.
 - The Rust and NumPy engines implement the same algorithm (`docs/ENGINE_SPEC.md`) and must
   agree to round-off: change both together.
 - Names and units follow `CONTRIBUTING.md` (descriptive names, SI units, temperatures in °C).
+- Code, templates, examples, the viewer, tests and settings are plain ASCII (a test checks it;
+  figures use `\N{DEGREE SIGN}`-style escapes). Every text file is opened with
+  `encoding="utf-8"` (`"utf-8-sig"` for files users write); CI fails a test that omits it.
 - Update `docs/` together with the code it describes, and `CHANGELOG.md` for every pull
   request into `main`.
 - Never commit `SupplementaryMaterial/`: papers and third-party code under other licences.

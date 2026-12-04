@@ -19,6 +19,9 @@ adopt SemVer strictly.
 - clg-sam is one package: maturin builds the Python code and the Rust engine together, and the
   engine is the module `clg_sam._rust_engine` (before: the separate package
   `clg_sam_rust_engine`). Building from source (`uv sync`) now always needs a Rust toolchain.
+- Code, input templates, examples, the viewer and the tests are plain ASCII, and a test keeps
+  them so. Text that CLG-SAM prints or writes (terminal, `report.md`, the input templates)
+  says `degC`, `->` and `dt`; figures and the viewer still show °C and arrows.
 
 ### Removed
 
@@ -28,6 +31,10 @@ adopt SemVer strictly.
 ### Fixed
 
 - A wheel built from the source package held no Python code.
+- On Windows, text files were read and written in the Windows code page instead of UTF-8: the
+  HTML viewer failed, and input files with characters such as ° could not be read. Every text
+  file now has an explicit encoding; input files may also start with a byte-order mark. CI
+  fails a test that opens a text file without an encoding.
 
 ## PR #3 — 2026-12-04: Readable figures and two new warnings
 

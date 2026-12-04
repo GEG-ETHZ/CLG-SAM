@@ -3,13 +3,13 @@
 A backend owns the three expensive operations of the Slender-Body-Theory rock
 model (see ``docs/ENGINE_SPEC.md`` for the exact mathematics):
 
-1. :meth:`SBTBackend.build_response_tables` — self and neighbour step
+1. :meth:`SBTBackend.build_response_tables`: self and neighbour step
    responses ``F(t)`` of all heat-exchanging elements on a logarithmic time
    grid (O(N^2 G) Green's function evaluations, once per run);
-2. :meth:`SBTBackend.history` — the history term of the (merged) block
+2. :meth:`SBTBackend.history`: the history term of the (merged) block
    history, interpolated from the tables (once per time step, O((N + P) G));
    :meth:`SBTBackend.merge_blocks` merges old blocks (load aggregation);
-3. :meth:`SBTBackend.rock_temperature_change` — 3D space-time superposition
+3. :meth:`SBTBackend.rock_temperature_change`: 3D space-time superposition
    of finite-line-source responses at arbitrary observation points.
 
 Everything crossing the boundary is a C-contiguous ``float64`` / ``int64``

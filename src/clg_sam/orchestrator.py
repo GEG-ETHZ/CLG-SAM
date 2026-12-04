@@ -359,7 +359,7 @@ class Simulator:
         if self._fluid is not None and fluid_key(period.fluid) != self._fluid:
             raise ValueError(
                 f"period '{period.name}' uses {fluid_key(period.fluid)}, but this run uses {self._fluid}: "
-                "one working fluid per run (see docs/METHODOLOGY.md §10)"
+                "one working fluid per run (see docs/METHODOLOGY.md section 10)"
             )
         period_index = len(self.periods)
         self.periods.append(period)

@@ -3,11 +3,11 @@
 Properties are re-evaluated at every node and every non-linear iteration from
 the local pressure and temperature. Two CoolProp back-ends are useful:
 
-* ``"HEOS"`` — the full Helmholtz-energy equations of state (IAPWS-95 for
-  water, Span–Wagner for CO2) and the reference transport correlations;
-  exact but ~10-70 µs per state.
-* ``"BICUBIC&HEOS"`` (default) — CoolProp's own bicubic tables generated
-  from HEOS (cached in ``~/.CoolProp/Tables``); ~0.5 µs per state and smooth
+* ``"HEOS"``: the full Helmholtz-energy equations of state (IAPWS-95 for
+  water, Span-Wagner for CO2) and the reference transport correlations;
+  exact but ~10-70 us per state.
+* ``"BICUBIC&HEOS"`` (default): CoolProp's own bicubic tables generated
+  from HEOS (cached in ``~/.CoolProp/Tables``); ~0.5 us per state and smooth
   across the pseudo-critical line of sCO2.
 
 Any state the tabular back-end cannot resolve is retried with HEOS.
@@ -154,7 +154,7 @@ class FluidProperties:
             return self._heos_state
 
     def state_from_enthalpy(self, pressure: np.ndarray, enthalpy: np.ndarray) -> FluidState:
-        """State from pressure [Pa] and specific enthalpy [J/kg] — the solver's primary variables.
+        """State from pressure [Pa] and specific enthalpy [J/kg]: the solver's primary variables.
 
         Using (p, h) for every property evaluation keeps the conserved variable
         and the property tables mutually consistent (CoolProp's tabulated

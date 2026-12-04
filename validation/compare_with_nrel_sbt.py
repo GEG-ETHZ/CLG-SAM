@@ -3,7 +3,7 @@
 The reference script (Beckers et al., github.com/NREL/SBT) is executed with
 its own example geometries, constant fluid properties and a uniform hourly
 time grid, and the production temperature is compared with CLG-SAM
-run with matching closures (Dittus–Boelter, open hole, infinite medium).
+run with matching closures (Dittus-Boelter, open hole, infinite medium).
 
 Remaining modelling differences, which bound the expected agreement:
 * SBT v1 solves for element-centre temperatures with its own upwind scheme;
@@ -86,7 +86,7 @@ def run_reference(
     value) used instead of SBT.py's Excel files for variable operation (SBT v1).
     """
     os.environ.setdefault("MPLBACKEND", "Agg")
-    src = sbt_path.read_text()
+    src = sbt_path.read_text(encoding="utf-8")
     src = src.split("#%% -----------------\n# 4.")[0]  # drop post-processing / plotting
     if overrides:
         marker = "#%% ----------------\n# 2. Pre-Processing"
@@ -124,7 +124,7 @@ def run_reference(
     }
     cwd = os.getcwd()
     os.chdir(sbt_path.parent)
-    devnull = open(os.devnull, "w")  # noqa: SIM115 (closed in finally, with stdout restored)
+    devnull = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 (closed in finally, with stdout restored)
     old = sys.stdout
     try:
         sys.stdout = devnull
@@ -470,10 +470,10 @@ def compare_case(
     res = Simulator(case.config).run()
     refs = {f"NREL SBT v{v}": nrel_reference(res, sbt_path, version=v) for v in (1, 2)}
     print(
-        f"{case.name}: outlet temperature at the end  CLG-SAM {res.outlet_temperature[-1]:.2f} °C "
+        f"{case.name}: outlet temperature at the end  CLG-SAM {res.outlet_temperature[-1]:.2f} degC "
         f"({res.timings.wall:.1f} s), "
         + ", ".join(
-            f"{label} {reference['outlet_temperature_C'][-1]:.2f} °C ({reference['wall_s']:.1f} s)"
+            f"{label} {reference['outlet_temperature_C'][-1]:.2f} degC ({reference['wall_s']:.1f} s)"
             for label, reference in refs.items()
         )
     )

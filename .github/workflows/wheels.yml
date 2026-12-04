@@ -22,6 +22,10 @@ on:
 permissions:
   contents: read
 
+# Warn when a text file is opened without an encoding; the tests turn that into a failure.
+env:
+  PYTHONWARNDEFAULTENCODING: "1"
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true

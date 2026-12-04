@@ -10,8 +10,10 @@ permissions:
   contents: read
 
 # Fail when uv.lock does not match pyproject.toml, instead of re-locking quietly.
+# Warn when a text file is opened without an encoding; the tests turn that into a failure.
 env:
   UV_LOCKED: "1"
+  PYTHONWARNDEFAULTENCODING: "1"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}

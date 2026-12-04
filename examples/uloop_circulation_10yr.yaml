@@ -1,5 +1,5 @@
 # =============================================================================
-#  CLG-SAM input file — multilateral U-loop (injector -> laterals -> producer)
+#  CLG-SAM input file: multilateral U-loop (injector -> laterals -> producer)
 # =============================================================================
 #
 #  Run it with:     clg-sam run this_file.yaml
@@ -31,8 +31,8 @@
 
 simulation:
   name: "uloop_circulation_10yr"            # case title in summaries and the output file
-  description: "U-loop, 4 laterals, 4 km deep: water circulation for 10 years, 30 °C injection, 50 t/h"
-  time_step_hours: 0.25                     # time step Δt (the first step of every period): 15 min
+  description: "U-loop, 4 laterals, 4 km deep: water circulation for 10 years, 30 degC injection, 50 t/h"
+  time_step_hours: 0.25                     # time step dt (the first step of every period): 15 min
   time_step_growth: 1.1                     # 1.0 = uniform steps. > 1: variable time stepping,
                                             # every step is this factor longer than the previous
                                             # one, restarting at time_step_hours at the start of every
@@ -75,7 +75,7 @@ well:
 #    kind: "vertical"  depth_m [required], x_m, y_m, top_m (all optional, default 0)
 #    kind: "points"    points_m: [[x, y, z], [x, y, z], ...]       (top -> bottom)
 #    kind: "survey"    measured_depth_m, inclination_deg, azimuth_deg (lists of equal length),
-#                       start_m: [x, y, z]  — converted with the minimum-curvature
+#                       start_m: [x, y, z]; converted with the minimum-curvature
 #                       method; inclination from vertical, azimuth clockwise from +y.
 #    kind: "csv"       file: "path.csv" (relative to this input file), with columns
 #                       x_m,y_m,z_m (or true_vertical_depth_m) or
@@ -179,7 +179,7 @@ well:
 #  The rock "remembers" every period (time superposition), so heat stored while
 #  charging is recovered in the following periods.
 #  Use the same fluid in every period: to compare water and CO2, run the case once
-#  per fluid (switching fluids within a run is future work, docs/METHODOLOGY.md §10).
+#  per fluid (switching fluids within a run is future work, docs/METHODOLOGY.md section 10).
 #  sCO2: keep inlet pressures above ~80 bar (single-phase model; two-phase flow
 #  is not simulated). If the friction loss exceeds the available pressure the run
 #  stops with an explanation (reduce the flow, raise the inlet pressure or enlarge
@@ -203,7 +203,7 @@ periods:
 
 
 # =============================================================================
-#  NUMERICAL OPTIONS — all optional; defaults are suitable for most cases
+#  NUMERICAL OPTIONS: all optional; defaults are suitable for most cases
 # =============================================================================
 
 fluid_properties:
@@ -282,7 +282,7 @@ rock_model:
 
 
 # =============================================================================
-#  OUTPUT — all optional
+#  OUTPUT: all optional
 # =============================================================================
 
 output:
@@ -297,7 +297,7 @@ output:
                                             # "csv"  : plain tables in data/ (Excel, pandas, MATLAB)
                                             # "json" : data/summary.json, scene.json, comparison.json
                                             # "yaml" : data/summary.yaml
-                                            # "paraview": VTK files in paraview/ — open wells.pvd
+                                            # "paraview": VTK files in paraview/ (open wells.pvd)
                                             #   (well paths with fluid T, p, rock-wall T, heat
                                             #   flux over time) and section_<name>.pvd (rock
                                             #   temperature on the section planes)

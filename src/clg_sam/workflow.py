@@ -113,7 +113,7 @@ def run_case(
         bad = int((~result.converged).sum())
         log(
             f"  {name:5s}: {result.timings.wall:6.2f} s, "
-            f"outlet temperature (end) = {result.outlet_temperature[-1]:.2f} °C"
+            f"outlet temperature (end) = {result.outlet_temperature[-1]:.2f} degC"
             + (f", {bad} step(s) did not converge" if bad else "")
         )
     out = Path(output_dir) if output_dir else case.output.directory

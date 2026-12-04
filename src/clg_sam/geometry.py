@@ -4,12 +4,12 @@ Two topologies are supported and both reduce to the same :class:`FlowNetwork`
 (a directed graph of finite-volume *cells* between *nodes*), so a single
 hydraulic-thermal solver handles both:
 
-* :class:`CoaxialWell` — pipe-in-pipe heat exchanger along an arbitrary
+* :class:`CoaxialWell`: pipe-in-pipe heat exchanger along an arbitrary
   trajectory, injection in the annulus (CXA) or the centre tube (CXC). Each
   depth interval holds an annulus cell (in contact with the casing / cement /
   rock) and a tube cell, coupled through the tube wall (conjugate heat
   transfer, counter-current flow).
-* :class:`MultilateralULoop` — injector, any number of laterals with
+* :class:`MultilateralULoop`: injector, any number of laterals with
   arbitrary 3D paths, and a producer. Flow splits at the injector toe,
   is balanced across the laterals so that their outlet pressures match, and
   mixes at the producer toe. Every cell exchanges heat with the rock, and

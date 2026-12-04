@@ -1,6 +1,7 @@
 """Input files: templates, validation messages, all formats, and an end-to-end run from a file."""
 
 import json
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -94,23 +95,25 @@ def test_same_schema_as_json_and_yaml(tmp_path: Path) -> None:
     import yaml
 
     d = _small()
-    (tmp_path / "c.json").write_text(json.dumps(d))
+    (tmp_path / "c.json").write_text(json.dumps(d), encoding="utf-8")
     a = load_case(tmp_path / "c.json")
-    (tmp_path / "c.yaml").write_text(yaml.safe_dump(d))
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump(d), encoding="utf-8")
     b = load_case(tmp_path / "c.yaml")
     assert a.config.time_step == b.config.time_step == 7200.0
     assert len(a.config.periods) == len(b.config.periods) == 3
 
 
 def test_yaml_is_read_with_yaml_1_2_rules_and_toml_still_works(tmp_path: Path) -> None:
-    (tmp_path / "a.yaml").write_text("x: 1e-6\ny: no\nz: 5\nw: [1.5e+3, .5]\nb: true\n")
+    (tmp_path / "a.yaml").write_text("x: 1e-6\ny: no\nz: 5\nw: [1.5e+3, .5]\nb: true\n", encoding="utf-8")
     assert read_input(tmp_path / "a.yaml") == {"x": 1e-6, "y": "no", "z": 5, "w": [1500.0, 0.5], "b": True}
-    (tmp_path / "a.toml").write_text('[simulation]\ntime_step_hours = 2.0\n[[periods]]\nname = "a"\n')
+    (tmp_path / "a.toml").write_text(
+        '[simulation]\ntime_step_hours = 2.0\n[[periods]]\nname = "a"\n', encoding="utf-8"
+    )
     assert read_input(tmp_path / "a.toml") == {
         "simulation": {"time_step_hours": 2.0},
         "periods": [{"name": "a"}],
     }
-    (tmp_path / "bad.yaml").write_text("a: [1, 2\n")
+    (tmp_path / "bad.yaml").write_text("a: [1, 2\n", encoding="utf-8")
     with pytest.raises(InputError, match="YAML syntax error"):
         read_input(tmp_path / "bad.yaml")
 
@@ -139,7 +142,7 @@ def test_all_problems_reported_with_suggestions() -> None:
 
 
 def test_trajectory_kinds_and_csv(tmp_path: Path) -> None:
-    (tmp_path / "inj.csv").write_text("x_m,y_m,z_m\n0,0,0\n0,0,-800\n0,0,-1500\n")
+    (tmp_path / "inj.csv").write_text("x_m,y_m,z_m\n0,0,0\n0,0,-800\n0,0,-1500\n", encoding="utf-8")
     d = _small()
     d["well"]["injector"] = {"kind": "csv", "file": "inj.csv"}
     d["well"]["producer"] = {"kind": "points", "points_m": [[1500, 0, 0], [1500, 0, -1500]]}
@@ -189,7 +192,7 @@ def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     d = _small("coaxial")
     d["output"]["directory"] = "out"
     small = tmp_path / "small.json"
-    small.write_text(json.dumps(d))
+    small.write_text(json.dumps(d), encoding="utf-8")
     assert cli(["run", str(small), "-q"]) == 0
     assert sorted(path.name for path in (tmp_path / "out").iterdir()) == [
         "comparison.json",
@@ -198,7 +201,7 @@ def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         "out.h5",
     ]
     d["output"] = {"directory": "out2"}  # defaults: the master file and nothing else
-    small.write_text(json.dumps(d))
+    small.write_text(json.dumps(d), encoding="utf-8")
     assert cli(["run", str(small), "-q"]) == 0
     assert [path.name for path in (tmp_path / "out2").iterdir()] == ["out2.h5"]
     assert cli(["plot", str(tmp_path / "out2" / "out2.h5"), "-q"]) == 0  # figures from the file, no re-run
@@ -206,7 +209,7 @@ def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     assert len(figs) == 5 and figs[0] == "01_wellhead.png" and "section" in figs[4]
     bad = tmp_path / "bad.json"
     d["rock"]["oops"] = 1
-    bad.write_text(json.dumps(d))
+    bad.write_text(json.dumps(d), encoding="utf-8")
     assert cli(["check", str(bad)]) == 1
 
 
@@ -305,7 +308,7 @@ def test_operation_file_with_daily_cycles(tmp_path: Path) -> None:
     ]
     for _ in range(3):
         rows += ["charge,12,Water,15,120,50", "produce,10,Water,15,30,50", "idle,2,Water,0,15,50"]
-    (tmp_path / "operation.csv").write_text("\n".join(rows) + "\n")
+    (tmp_path / "operation.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     d = _small()
     d.pop("periods")
     d["operation_file"] = "operation.csv"
@@ -333,7 +336,8 @@ def test_operation_file_with_daily_cycles(tmp_path: Path) -> None:
     with pytest.raises(InputError, match="not both"):
         load_case(d, base_dir=tmp_path)
     (tmp_path / "bad.csv").write_text(
-        "duration_hours,fluid,mass_flow_kg_s,inlet_temperature_C\n1,Water,-2,20\n"
+        "duration_hours,fluid,mass_flow_kg_s,inlet_temperature_C\n1,Water,-2,20\n",
+        encoding="utf-8",
     )
     d.pop("periods")
     d["operation_file"] = "bad.csv"
@@ -370,3 +374,29 @@ def test_loading_without_the_stored_engine_warns(tmp_path: Path, monkeypatch: py
     with pytest.warns(UserWarning, match="engine is not available here"):
         loaded = load_results(master)
     assert "NumPy" in loaded
+
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+TEXT_SUFFIXES = {".py", ".rs", ".toml", ".yaml", ".yml", ".html", ".csv", ".json", ".txt"}
+
+
+def test_code_and_input_files_are_ascii() -> None:
+    """Code, templates, examples, the viewer, the tests and the settings are plain ASCII.
+
+    Figures and the viewer still show symbols such as the degree sign (matplotlib mathtext,
+    HTML entities). The Markdown documentation is not checked.
+    """
+    files = [path for path in REPOSITORY.iterdir() if path.is_file() and path.suffix in TEXT_SUFFIXES]
+    files.append(REPOSITORY / "justfile")
+    for folder in ("src", "engines", "examples", "validation", "tests", ".github"):
+        for parent, subfolders, names in os.walk(REPOSITORY / folder):
+            subfolders[:] = [name for name in subfolders if name not in {"output", "target", "__pycache__"}]
+            files += [Path(parent) / name for name in names if Path(name).suffix in TEXT_SUFFIXES]
+    offending = [
+        f"{path.relative_to(REPOSITORY)}:{number}"
+        for path in files
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
+        if not line.isascii()
+    ]
+    assert len(files) > 40, files  # the folders were found
+    assert not offending, "non-ASCII characters at " + ", ".join(offending)

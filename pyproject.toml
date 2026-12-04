@@ -56,6 +56,9 @@ cache-keys = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short"
+# CI sets PYTHONWARNDEFAULTENCODING=1: then a text file that clg-sam or a test opens without an
+# encoding fails the tests (Windows would read and write it in its own code page, not UTF-8).
+filterwarnings = ["error::EncodingWarning:clg_sam", "error::EncodingWarning:test_"]
 
 [tool.ruff]
 line-length = 110
