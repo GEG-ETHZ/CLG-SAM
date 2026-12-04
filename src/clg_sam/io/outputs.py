@@ -14,10 +14,10 @@ Optional extras (``output: formats: [csv, json, yaml, paraview]``): plain-text f
 ``network_nodes.csv``          node coordinates and along-hole position
 ``network_cells.csv``          flow cells (topology, geometry, rock element)
 ``rock_elements.csv``          SBT rock elements (end points, radius, geotherm)
-``fluid_temperature.csv``      [time × node] fluid temperature [°C]
-``fluid_pressure.csv``         [time × node] pressure [bar]
-``rock_wall_temperature.csv``  [time × element] borehole-wall temperature [°C]
-``rock_heat_flux.csv``         [time × element] heat flux rock → fluid [W/m]
+``fluid_temperature.csv``      [time x node] fluid temperature [degC]
+``fluid_pressure.csv``         [time x node] pressure [bar]
+``rock_wall_temperature.csv``  [time x element] borehole-wall temperature [degC]
+``rock_heat_flux.csv``         [time x element] heat flux rock -> fluid [W/m]
 ``sections/<name>.csv``        rock temperature on section planes (long format)
 ``summary.json`` / ``.yaml``   configuration, energy balance, timings, convergence
 ``scene.json``                 compact geometry + time-series bundle (web viewers)
@@ -137,7 +137,7 @@ def summary(result: SimulationResult) -> dict[str, Any]:
 
 def _write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="") as fh:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(header)
         writer.writerows(rows)
@@ -370,10 +370,10 @@ def export_summary(result: SimulationResult, outdir: str | Path, fmt: str = "jso
         except ImportError:
             raise ImportError("YAML output needs PyYAML: pip install pyyaml") from None
         summary_path = out / "summary.yaml"
-        summary_path.write_text(_yaml.safe_dump(summary_data, sort_keys=False))
+        summary_path.write_text(_yaml.safe_dump(summary_data, sort_keys=False), encoding="utf-8")
     else:
         summary_path = out / "summary.json"
-        summary_path.write_text(json.dumps(summary_data, indent=2))
+        summary_path.write_text(json.dumps(summary_data, indent=2), encoding="utf-8")
     return summary_path
 
 
@@ -472,7 +472,9 @@ def export_hdf5(
         if case is not None:
             src = case.source
             readable = src is not None and Path(src).is_file()
-            input_group.attrs["text"] = Path(src).read_text() if src is not None and readable else ""
+            input_group.attrs["text"] = (
+                Path(src).read_text(encoding="utf-8-sig") if src is not None and readable else ""
+            )
             input_group.attrs["format"] = (
                 Path(src).suffix.lstrip(".").lower() if src is not None and readable else "dict"
             )
@@ -737,7 +739,8 @@ def _write_pvd(path: Path, entries: Iterable[tuple[float, str]]) -> None:
     rows = "\n".join(f'    <DataSet timestep="{t:.10g}" part="0" file="{f}"/>' for t, f in entries)
     path.write_text(
         '<?xml version="1.0"?>\n<VTKFile type="Collection" version="0.1">\n  <Collection>\n'
-        f"{rows}\n  </Collection>\n</VTKFile>\n"
+        f"{rows}\n  </Collection>\n</VTKFile>\n",
+        encoding="utf-8",
     )
 
 
@@ -911,7 +914,7 @@ def write_outputs(
         from ..viz.viewer import scene
 
         scene_path = out / "data" / "scene.json"
-        scene_path.write_text(json.dumps(_jsonable(scene(first)), separators=(",", ":")))
+        scene_path.write_text(json.dumps(_jsonable(scene(first)), separators=(",", ":")), encoding="utf-8")
         written.append(scene_path)
     if "paraview" in formats:
         primary = results.get(case.primary_engine if case is not None else "Rust", first)

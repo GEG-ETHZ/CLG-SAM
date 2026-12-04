@@ -2,9 +2,9 @@
 
 Also ``python -m clg_sam benchmark``.
 
-Runs a multi-day cyclic thermal-storage scenario for two AGS topologies —
-water heat-charging, shut-in soak, then supercritical-CO2 energy extraction,
-repeated for ``--cycles`` cycles — with the Rust engine (``--engines`` can add
+Runs a multi-day cyclic thermal-storage scenario for two AGS topologies
+(water heat-charging, shut-in soak, then supercritical-CO2 energy extraction,
+repeated for ``--cycles`` cycles) with the Rust engine (``--engines`` can add
 the NumPy reference), then reports
 
 * wall-clock and per-component timings (engine table build, history
@@ -135,7 +135,7 @@ def rock() -> RockProperties:
 
 def _format_duration(seconds: float) -> str:
     if seconds < 1e-3:
-        return f"{seconds * 1e6:.0f} µs"
+        return f"{seconds * 1e6:.0f} us"
     if seconds < 1:
         return f"{seconds * 1e3:.1f} ms"
     return f"{seconds:.2f} s"
@@ -604,15 +604,15 @@ def write_markdown(report: dict[str, Any], path: Path) -> None:  # noqa: C901
     write(f"- Machine: {machine['platform']}, {machine['cpus']} logical CPUs, Python {machine['python']}")
     for name, engine in report["engines"].items():
         write(
-            f"- **{name}** engine: {engine['info']} — load {engine['load_s']:.2f} s, "
+            f"- **{name}** engine: {engine['info']}; load {engine['load_s']:.2f} s, "
             f"first-call warm-up {engine['warmup_s']:.2f} s"
         )
     args = report["args"]
     write(
-        f"- Scenario: {args['cycles']} cycle(s) of water charging at 160 °C ({args['charge_days']} d) "
-        "→ shut-in soak "
-        f"({args['soak_days']} d) → sCO₂ extraction at 35 °C ({args['extract_days']} d); "
-        f"Δt = {args['time_step']:g} s\n"
+        f"- Scenario: {args['cycles']} cycle(s) of water charging at 160 degC ({args['charge_days']} d) "
+        "-> shut-in soak "
+        f"({args['soak_days']} d) -> sCO2 extraction at 35 degC ({args['extract_days']} d); "
+        f"dt = {args['time_step']:g} s\n"
     )
     for case in report["cases"].values():
         write(f"## {case['title']}\n")
@@ -622,7 +622,7 @@ def write_markdown(report: dict[str, Any], path: Path) -> None:  # noqa: C901
         )
         write(
             "| engine | wall [s] | engine build [s] | engine history [s] | CoolProp [s] | sparse solve [s] | "
-            "mean Picard it | energy residual | outlet temperature end [°C] |"
+            "mean Picard it | energy residual | outlet temperature end [degC] |"
         )
         write("|---|---|---|---|---|---|---|---|---|")
         for name, run in case["runs"].items():
@@ -639,7 +639,7 @@ def write_markdown(report: dict[str, Any], path: Path) -> None:  # noqa: C901
             write(
                 "Rock-field evaluation ("
                 + str(case["field"]["points"])
-                + " points × 2 times): "
+                + " points x 2 times): "
                 + ", ".join(f"{n} {v:.3f} s" for n, v in case["field"]["times"].items())
                 + "\n"
             )
@@ -671,7 +671,7 @@ def write_markdown(report: dict[str, Any], path: Path) -> None:  # noqa: C901
         write("|---|---|---|---|---|---|---|---|---|")
         for variant_name, variant in stress["variants"].items():
             for engine_name, entry in variant["engines"].items():
-                field_time = f"{entry['field_s']:.3f}" if "field_s" in entry else "–"
+                field_time = f"{entry['field_s']:.3f}" if "field_s" in entry else "-"
                 write(
                     f"| {variant_name} | {engine_name} | {entry['build_s']:.3f} | {entry['pairs']} | "
                     f"{entry['table_MB']:.0f} | "
@@ -685,16 +685,16 @@ def write_markdown(report: dict[str, Any], path: Path) -> None:  # noqa: C901
                 a, b = list(variant["engines"])
                 entry_a, entry_b = variant["engines"][a], variant["engines"][b]
                 parts = [
-                    f"{k} {entry_b[key] / entry_a[key]:.2f}×"
+                    f"{k} {entry_b[key] / entry_a[key]:.2f}x"
                     for k, key in (("build", "build_s"), ("march", "march_s"), ("field", "field_s"))
                     if key in entry_a
                 ]
-                write(f"- {variant_name}: {b} time / {a} time — " + ", ".join(parts))
+                write(f"- {variant_name}: {b} time / {a} time: " + ", ".join(parts))
             for k, val in variant["agreement"].items():
                 write(f"  - `{k}`: {val}")
         write("")
     write("Figures: " + ", ".join(sorted(png.name for png in path.parent.glob("*.png"))))
-    path.write_text("\n".join(md_lines) + "\n")
+    path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -779,7 +779,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     write_json(report, outdir / "benchmark.json")
     write_markdown(report, outdir / "benchmark_report.md")
-    print("\n" + (outdir / "benchmark_report.md").read_text())
+    print("\n" + (outdir / "benchmark_report.md").read_text(encoding="utf-8"))
     print(f"report: {outdir / 'benchmark_report.md'}  (total {report['total_benchmark_s']:.1f} s)")
     return 0
 

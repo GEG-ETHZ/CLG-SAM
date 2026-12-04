@@ -9,6 +9,39 @@ adopt SemVer strictly.
 
 *(Nothing yet.)*
 
+## PR #5 — 2026-12-05: Wheels for Linux, macOS and Windows
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/5).
+
+### Added
+
+- Wheels for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), built by the
+  new workflow `wheels.yml`, which runs the test suite against each installed wheel on its own
+  platform. Installing a wheel needs no Rust toolchain; one wheel per platform serves Python
+  3.10 and later.
+
+### Changed
+
+- clg-sam is one package: maturin builds the Python code and the Rust engine together, and the
+  engine is the module `clg_sam._rust_engine` (before: the separate package
+  `clg_sam_rust_engine`). Building from source (`uv sync`) now always needs a Rust toolchain.
+- Code, input templates, examples, the viewer and the tests are plain ASCII, and a test keeps
+  them so. Text that CLG-SAM prints or writes (terminal, `report.md`, the input templates)
+  says `degC`, `->` and `dt`; figures and the viewer still show °C and arrows.
+
+### Removed
+
+- The `rust` dependency group with `UV_NO_GROUP=rust`, and the test marker `rust_engine` with
+  its skipping: the engine is always part of an installed clg-sam.
+
+### Fixed
+
+- A wheel built from the source package held no Python code.
+- On Windows, text files were read and written in the Windows code page instead of UTF-8: the
+  HTML viewer failed, and input files with characters such as ° could not be read. Every text
+  file now has an explicit encoding; input files may also start with a byte-order mark. CI
+  fails a test that opens a text file without an encoding.
+
 ## PR #3 — 2026-12-04: Readable figures and two new warnings
 
 [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/3).

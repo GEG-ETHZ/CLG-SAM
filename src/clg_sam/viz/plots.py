@@ -2,13 +2,13 @@
 
 Conventions shared by every ``plot_*`` function:
 
-* ``results`` — a :class:`~clg_sam.orchestrator.SimulationResult`, or
+* ``results``: a :class:`~clg_sam.orchestrator.SimulationResult`, or
   the ``{engine: result}`` mapping returned by
   :func:`~clg_sam.viz.run_backends`. Figures that compare engines
   (``plot_wellhead``, ``plot_engine_agreement``, ``plot_runtime``) overlay all
   of them; the others draw one result, chosen with ``engine=`` (default:
   Rust if present, else the first).
-* ``path`` — optional file name; the figure is saved there (format from the
+* ``path``: optional file name; the figure is saved there (format from the
   extension: .png, .pdf, .svg). The :class:`matplotlib.figure.Figure` is
   always returned, so it can be shown (``plt.show()``) or edited further.
 
@@ -160,7 +160,7 @@ def plot_3d(
     if quantity == "wall":
         colour_values = result.rock_wall_temperature[step - 1]
         lines = np.stack([segs.start, segs.end], axis=1)
-        label = "rock-wall temperature [°C]"
+        label = "rock-wall temperature [\N{DEGREE SIGN}C]"
     else:
         node_temperature = result.node_temperature[step - 1]
         cells = np.where(net.cell_rock_element >= 0)[0]
@@ -172,7 +172,9 @@ def plot_3d(
             [net.node_xyz[net.cell_upstream_node[cells]], net.node_xyz[net.cell_downstream_node[cells]]],
             axis=1,
         )
-        label = "fluid temperature [°C]" + (" (annulus)" if net.topology.startswith("coaxial") else "")
+        label = "fluid temperature [\N{DEGREE SIGN}C]" + (
+            " (annulus)" if net.topology.startswith("coaxial") else ""
+        )
     fig = plt.figure(figsize=(9, 7.5))
     ax = fig.add_subplot(111, projection="3d")
     line_collection = Line3DCollection(lines, cmap="inferno", linewidths=3.5)
@@ -204,7 +206,7 @@ def plot_3d(
     cb = fig.colorbar(line_collection, ax=ax, shrink=0.6, pad=0.1)
     cb.set_label(label)
     time_days = result.time[step - 1] / DAY
-    note = f" — {', '.join(exaggerated)} axis not to scale" if exaggerated else ""
+    note = f"; {', '.join(exaggerated)} axis not to scale" if exaggerated else ""
     ax.set_title(
         f"{net.topology}: t = {time_days:.2f} d ({result.period_names[result.period[step - 1]]}){note}",
         fontsize=10,
@@ -265,7 +267,7 @@ def _plan_and_side(plan_ax: Axes | None, side_ax: Axes, net: FlowNetwork, colors
         plan_ax.legend(fontsize=7, loc="best")
     side_ax.set_xlabel("x [m]")
     side_ax.set_ylabel("z [m]")
-    side_ax.set_title("side view (x–z)")
+    side_ax.set_title("side view (x-z)")
     side_ax.axhline(0, color="0.4", lw=0.8)
     side_ax.text(
         sum(side_ax.get_xlim()) / 2, 0, "ground surface", ha="center", va="bottom", fontsize=8, color="0.4"
@@ -427,7 +429,7 @@ def plot_schematic(results: Results, path: str | Path | None = None, *, engine: 
         node_x = net.node_xyz[:, 0]
         if np.ptp(node_x) < 1.0:  # vertical well: give the side view some width
             side_ax.set_xlim(node_x.min() - 200, node_x.max() + 200)
-        side_ax.set_title("trajectory (side view x–z)")
+        side_ax.set_title("trajectory (side view x-z)")
         _coaxial_sketch(sketch_ax, well, net)
         _draw_build(cross_section_ax, "coaxial cross-section", builds["coaxial"])
     else:
@@ -436,7 +438,7 @@ def plot_schematic(results: Results, path: str | Path | None = None, *, engine: 
         plan_ax, side_ax = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
         _plan_and_side(plan_ax, side_ax, net, colors)
         for column, (label, layers) in enumerate(builds.items()):
-            _draw_build(fig.add_subplot(gs[1, column]), f"{label} — cross-section", layers)
+            _draw_build(fig.add_subplot(gs[1, column]), f"{label}: cross-section", layers)
     fig.suptitle(net.summary(), fontsize=9)
     fig.tight_layout()
     return _finish(fig, path)
@@ -497,7 +499,7 @@ def _draw_build(ax: Axes, title: str, layers: Sequence[Layer]) -> None:
     for i, (inner_radius, outer_radius, name, kind) in enumerate(layers):
         # anchors along the +x radius, labels stacked top (inner) to bottom (outer): leaders never cross
         ax.annotate(
-            f"{name}: {inner_radius * 1e3:.0f}–{outer_radius * 1e3:.0f} mm",
+            f"{name}: {inner_radius * 1e3:.0f}-{outer_radius * 1e3:.0f} mm",
             (0.5 * (inner_radius + outer_radius), 0.0),
             xytext=(1.5 * rock_face_radius, (0.95 - 1.9 * i / max(n_layers - 1, 1)) * rock_face_radius),
             fontsize=7.5,
@@ -522,7 +524,7 @@ def plot_wellbore_build(
         return None
     fig, axes = plt.subplots(1, len(builds), figsize=(5.2 * len(builds), 5), squeeze=False)
     for ax, (label, layers) in zip(axes[0], builds.items()):
-        _draw_build(ax, f"{label} — radial build-up", layers)
+        _draw_build(ax, f"{label}: radial build-up", layers)
     return _finish(fig, path)
 
 
@@ -563,7 +565,12 @@ def plot_wellhead(results: Results, path: str | Path | None = None) -> Figure:
             label=f"outlet ({engine_name})",
         )
         ax[2].plot(
-            time_days, fluid_heat_flow_mw, line_style, color=color, lw=1.6, label=f"ṁ·Δh ({engine_name})"
+            time_days,
+            fluid_heat_flow_mw,
+            line_style,
+            color=color,
+            lw=1.6,
+            label=f"$\\dot{{m}}\\,\\Delta h$ ({engine_name})",
         )
         ax[2].plot(
             time_days,
@@ -572,7 +579,7 @@ def plot_wellhead(results: Results, path: str | Path | None = None) -> Figure:
             color=color,
             lw=0.8,
             alpha=0.6,
-            label=f"rock → fluid ({engine_name})",
+            label=f"rock \N{RIGHTWARDS ARROW} fluid ({engine_name})",
         )
         ax[3].plot(
             time_days,
@@ -580,7 +587,7 @@ def plot_wellhead(results: Results, path: str | Path | None = None) -> Figure:
             line_style,
             color=color,
             lw=1.6,
-            label=f"outlet − inlet ({engine_name})",
+            label=f"outlet - inlet ({engine_name})",
         )
         cumulative_heat_mwh = np.cumsum(result.rock_heat_flow * result.step_length) / 3.6e9
         ax[4].plot(
@@ -607,13 +614,13 @@ def plot_wellhead(results: Results, path: str | Path | None = None) -> Figure:
             ax[0].plot(time_days, result.inlet_temperature, color="0.5", lw=1, label="inlet")
             ax[1].plot(time_days, result.inlet_pressure / 1e5, color="0.5", lw=1, label="inlet")
     titles = [
-        "wellhead temperature [°C]",
+        "wellhead temperature [\N{DEGREE SIGN}C]",
         "wellhead pressure [bar]",
         "thermal power [MW]",
-        "thermosiphon: outlet − inlet pressure [bar]",
-        "energy from rock (− = stored) [MWh]",
+        "thermosiphon: outlet - inlet pressure [bar]",
+        "energy from rock (- = stored) [MWh]",
         "Picard iterations per step",
-    ] + (["lateral flow fraction [−]", "mass flow [kg/s]"] if groups else [])
+    ] + (["lateral flow fraction [-]", "mass flow [kg/s]"] if groups else [])
     for panel, panel_title in zip(ax, titles):
         panel.set_title(panel_title, fontsize=9.5)
         panel.grid(alpha=0.3)
@@ -626,7 +633,7 @@ def plot_wellhead(results: Results, path: str | Path | None = None) -> Figure:
     for panel in axes[-1]:
         panel.set_xlabel("time [days]")
     topologies = dict.fromkeys(result.network.topology for result in results_by_engine.values())
-    fig.suptitle(f"Wellhead conditions — {' vs '.join(topologies)}", y=1.0)
+    fig.suptitle(f"Wellhead conditions: {' vs '.join(topologies)}", y=1.0)
     fig.tight_layout()
     return _finish(fig, path)
 
@@ -730,11 +737,11 @@ def plot_profiles(
         lw=1,
         label="undisturbed geotherm",
     )
-    axes[0].set_ylabel("temperature [°C]")
+    axes[0].set_ylabel("temperature [\N{DEGREE SIGN}C]")
     axes[0].set_title(
         "fluid (solid" + (": down, dashed: up" if is_coaxial else "") + "), rock wall (dotted)", fontsize=9.5
     )
-    axes[1].set_ylabel("heat flux rock → fluid [W/m]")
+    axes[1].set_ylabel("heat flux rock \N{RIGHTWARDS ARROW} fluid [W/m]")
     axes[1].axhline(0, color="k", lw=0.6)
     axes[2].set_ylabel("pressure [bar]")
     axes[2].set_xlabel(xlabel)
@@ -845,7 +852,7 @@ def plot_well_profiles(
             axes[1, 1].plot(distance_from_toe, node_pressure_bar[lateral_nodes], **line_props)
     names = [b.name for b in wells]
     depth_label = "measured depth [m]" if is_coaxial else "true vertical depth [m]"
-    for ax, x_label in ((axes[0, 0], "temperature [°C]"), (axes[0, 1], "pressure [bar]")):
+    for ax, x_label in ((axes[0, 0], "temperature [\N{DEGREE SIGN}C]"), (axes[0, 1], "pressure [bar]")):
         ax.set_xlabel(x_label)
         ax.set_ylabel(depth_label)
         ax.invert_yaxis()
@@ -854,14 +861,14 @@ def plot_well_profiles(
     axes[0, 1].set_title("pressure", fontsize=10)
     axes[0, 0].legend(fontsize=8, title="time", title_fontsize=8, loc="lower left")
     if laterals:
-        for ax, y_label in ((axes[1, 0], "temperature [°C]"), (axes[1, 1], "pressure [bar]")):
+        for ax, y_label in ((axes[1, 0], "temperature [\N{DEGREE SIGN}C]"), (axes[1, 1], "pressure [bar]")):
             ax.set_xlabel("distance along the lateral from the injector toe [m]")
             ax.set_ylabel(y_label)
             ax.grid(alpha=0.3)
         axes[1, 0].set_title("laterals (share of the flow at the last time)", fontsize=10)
         axes[1, 1].set_title("laterals: pressure", fontsize=10)
         axes[1, 0].legend(fontsize=8)
-    fig.suptitle(f"Well profiles — {net.topology}", y=1.0)
+    fig.suptitle(f"Well profiles: {net.topology}", y=1.0)
     fig.tight_layout()
     return _finish(fig, path)
 
@@ -941,20 +948,20 @@ def plot_reference_comparison(
         if late.any():
             notes.append(
                 f"{reference_label}: {np.max(np.abs(difference[late])):.2f} K, "
-                f"end {reference_outlet_temperature[-1]:.2f} °C"
+                f"end {reference_outlet_temperature[-1]:.2f} \N{DEGREE SIGN}C"
             )
-    ax.set_ylabel("production temperature [°C]")
+    ax.set_ylabel("production temperature [\N{DEGREE SIGN}C]")
     ax.grid(alpha=0.3)
     ax.legend(fontsize=9)
     difference_ax.axhline(0, color="0.5", lw=0.8)
-    difference_ax.set_ylabel("model − ref. [K]")
+    difference_ax.set_ylabel("model - ref. [K]")
     difference_ax.set_xlabel(f"time [{time_unit}]")
     difference_ax.grid(alpha=0.3)
     if log_time_axis:
         difference_ax.set_xscale("log")
     ax.set_title(
-        f"{result.network.topology}: CLG-SAM ends at {outlet_temperature[-1]:.2f} °C; "
-        "max |difference| after the first 1 % of the run — " + "; ".join(notes),
+        f"{result.network.topology}: CLG-SAM ends at {outlet_temperature[-1]:.2f} \N{DEGREE SIGN}C; "
+        "max |difference| after the first 1 % of the run: " + "; ".join(notes),
         fontsize=9,
     )
     fig.tight_layout()
@@ -981,9 +988,15 @@ def plot_space_time(results: Results, path: str | Path | None = None, *, engine:
     fig, axes = plt.subplots(1, 3, figsize=(16, 5), sharey=True)
     element_position = element_along_hole[order]
     for ax, data, colorbar_label, cmap, symmetric in (
-        (axes[0], fluid_temperature, "fluid temperature (rock-side channel) [°C]", "inferno", False),
-        (axes[1], wall_temperature_change, "rock-wall temperature − geotherm [K]", "RdBu_r", True),
-        (axes[2], rock_heat_flux, "heat flux rock → fluid [W/m]", "PuOr_r", True),
+        (
+            axes[0],
+            fluid_temperature,
+            "fluid temperature (rock-side channel) [\N{DEGREE SIGN}C]",
+            "inferno",
+            False,
+        ),
+        (axes[1], wall_temperature_change, "rock-wall temperature - geotherm [K]", "RdBu_r", True),
+        (axes[2], rock_heat_flux, "heat flux rock \N{RIGHTWARDS ARROW} fluid [W/m]", "PuOr_r", True),
     ):
         color_limits: dict[str, float] = {}
         if symmetric:  # robust symmetric limits: the first-hour start-up transient would dominate otherwise
@@ -1007,7 +1020,7 @@ def plot_space_time(results: Results, path: str | Path | None = None, *, engine:
                 )
     axes[0].set_ylabel("time [days]")
     fig.suptitle(
-        "space–time evolution along the hole (dashed: start of a new period; colour limits at the 99th "
+        "space-time evolution along the hole (dashed: start of a new period; colour limits at the 99th "
         "percentile)",
         fontsize=10,
     )
@@ -1043,7 +1056,7 @@ def section_steps(
 def section_fields(
     results: Results, section: Section, steps: Sequence[int], engine: str | None = None
 ) -> list[FloatArray]:
-    """Rock temperature [°C] on ``section`` for each entry of ``steps`` (NaN inside boreholes)."""
+    """Rock temperature [degC] on ``section`` for each entry of ``steps`` (NaN inside boreholes)."""
     result = _one(results, engine)
     return [evaluate_section(result, section, step) for step in steps]
 
@@ -1057,7 +1070,7 @@ def plot_section(
     fields: Sequence[FloatArray] | None = None,
     engine: str | None = None,
 ) -> Figure:
-    """Rock-temperature disturbance (T − geotherm) on one section plane at several times.
+    """Rock-temperature disturbance (T - geotherm) on one section plane at several times.
 
     ``steps`` defaults to the end of every period; precomputed ``fields`` (from
     :func:`section_fields`) can be passed to avoid evaluating them twice.
@@ -1098,7 +1111,7 @@ def plot_section(
         ax.set_xlabel(section.xlabel, fontsize=8.5)
     axes[0][0].set_ylabel(section.ylabel, fontsize=8.5)
     cb = fig.colorbar(im, ax=list(axes[0]), shrink=0.9)
-    cb.set_label("rock T − undisturbed geotherm [K]")
+    cb.set_label("rock T - undisturbed geotherm [K]")
     fig.suptitle(section.title, fontsize=10, y=1.06 if not tall else 1.02)
     return _finish(fig, path)
 
@@ -1132,7 +1145,7 @@ def plot_engine_agreement(
                 line_style,
                 color=color,
                 lw=1.2,
-                label=f"{engine_name} − {ref_name}",
+                label=f"{engine_name} - {ref_name}",
             )
             axes[2].semilogy(
                 time_days,
@@ -1140,9 +1153,9 @@ def plot_engine_agreement(
                 line_style,
                 color=color,
                 lw=1.2,
-                label=f"{engine_name} − {ref_name}",
+                label=f"{engine_name} - {ref_name}",
             )
-    axes[0].set_title("outlet temperature [°C]", fontsize=9.5)
+    axes[0].set_title("outlet temperature [\N{DEGREE SIGN}C]", fontsize=9.5)
     axes[1].set_title("largest fluid-temperature difference [K]", fontsize=9.5)
     axes[2].set_title("largest heat-flux difference [W/m]", fontsize=9.5)
     for panel in axes:
@@ -1220,7 +1233,9 @@ def plot_runtime(
                     ax.text(
                         bar.get_x() + bar.get_width() / 2,
                         bar.get_height(),
-                        f"{speedup:.0f}×" if speedup >= 10 else f"{speedup:.1f}×",
+                        f"{speedup:.0f}\N{MULTIPLICATION SIGN}"
+                        if speedup >= 10
+                        else f"{speedup:.1f}\N{MULTIPLICATION SIGN}",
                         ha="center",
                         va="bottom",
                         fontsize=7,

@@ -4,7 +4,7 @@ This page is for people who change the code. To use CLG-SAM, see the [README](RE
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/) and a stable Rust toolchain. [just](https://just.systems) comes with the project as a dev dependency: run the recipes as `uv run just <recipe>`, or as `just <recipe>` once `.venv` is activated.
+You need [uv](https://docs.astral.sh/uv/) and a stable [Rust toolchain](https://rustup.rs). [just](https://just.systems) comes with the project as a dev dependency: run the recipes as `uv run just <recipe>`, or as `just <recipe>` once `.venv` is activated.
 
 ```bash
 uv run just setup   # once: uv sync (builds the Rust engine) and installs the git hooks
@@ -12,7 +12,7 @@ uv run just setup   # once: uv sync (builds the Rust engine) and installs the gi
 
 Run `just setup` once per clone, and again after you move or rename the folder: the environment and the git hooks store absolute paths.
 
-Without a Rust toolchain, set `export UV_NO_GROUP=rust` (for example in your shell profile) so that uv does not try to build the engine, and set `engines: ["NumPy"]` under `simulation` in your input files. The tests that run the Rust engine (marker `rust_engine`) are then skipped; CI builds the engine and runs them all.
+[maturin](https://www.maturin.rs) builds clg-sam as one package (`[tool.maturin]` in `pyproject.toml`): `uv sync` installs the Python code from `src/` in place, so a change to it takes effect at once, and compiles the Rust engine into `src/clg_sam/_rust_engine.*` (not version-controlled). `uv sync` and `uv run` compile the engine again when a file in `engines/rust_engine/` changes. People who only use CLG-SAM install a wheel and need no Rust.
 
 ## Checks
 
@@ -26,12 +26,20 @@ just fix          # format and autofix Python (just rust-fix formats Rust)
 
 On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check the commit message; on every push, gitleaks scans the commits not yet pushed. They block direct commits to `main` and `develop`. Tests are not a hook: the full suite takes about 4 minutes, so it runs in `just check` and in CI. CI (`.github/workflows/ci.yml`) runs `just check` and `just rust` on every pull request.
 
+## Wheels
+
+`uv build` writes the source package and a wheel for your own platform to `dist/`.
+
+`.github/workflows/wheels.yml` builds the wheels that users install, for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), and runs the test suite against each installed wheel on its own platform. One wheel per platform serves Python 3.10 and later (abi3). The workflow runs when a pull request changes the engine or the build (`engines/`, `src/clg_sam/backends/`, `pyproject.toml`, `uv.lock`), after every merge into `main`, and on version tags. A change elsewhere that could behave differently on Windows or macOS (file paths, for example) is tested there before the merge with `gh workflow run wheels.yml --ref <branch>`. The wheels of a run are under its *Artifacts*.
+
 ## Names and units
 
 - Ruff checks the naming rules (pep8-naming) with no exceptions.
 - Every physical or numerical quantity has a descriptive name, in Python and in Rust alike: `solid_temperature`, not `T_s`; `pressure`, not `p`; `density`, not `rho`. Loop indices (`i`, `j`), plot handles (`fig`, `ax`) and file handles may stay short. The table "Symbols in the code" in docs/METHODOLOGY.md §5 maps the equation symbols to the code names; add a row when you add a symbol.
 - The arrays passed to the engine have the same name as the Python dictionary key, the NumPy reference variable and the Rust parameter (`fluid_side_resistance`, `solid_temperature_old`, docs/ENGINE_SPEC.md). They are passed positionally, so a new array goes in the same place in `rust_backend.py`, `solve_energy_numpy` and the Rust signature.
 - Units in code are SI, except temperatures in °C. Such names carry no unit. A value in another unit says so: `temperature_kelvin`, `cumulative_heat_mwh`, `time_step_hours`.
+- Code, input templates, examples, the viewer, the tests and the settings files are plain ASCII; a test checks it. Comments and docstrings write `theta`, `dt`, `->`, `degC`; text that CLG-SAM prints or writes does too. Figures show symbols through Python's named escapes (`"[\N{DEGREE SIGN}C]"`) or matplotlib's math notation, the viewer through HTML entities (`&deg;`). Only the Markdown documentation may use other characters.
+- Every text file is opened with an explicit encoding: `encoding="utf-8"`, or `"utf-8-sig"` for files people write themselves (input files and their CSV files, which Windows editors may start with a byte-order mark). Without it, Windows reads and writes its own code page. CI fails a test that opens a text file without an encoding.
 - Input keys are descriptive and carry the unit the file expects: `time_step_hours`, `inlet_temperature_C`, `measured_depth_m`.
 - Output-file keys (CSV columns, HDF5 datasets, JSON keys) are the descriptive name plus a short unit: `outlet_temperature_C`, `rock_heat_flow_W`, `inlet_pressure_bar`.
 - Result fields, input keys and output-file keys are the user interface. Renaming one is a breaking change and needs a changelog entry.
@@ -82,7 +90,7 @@ CLG-SAM/
 │   │   ├── report.py              #   full_report (batch of figures + data + report.md)
 │   │   └── viewer.py              #   optional interactive HTML viewer
 │   └── main.py, utils.py          # engine benchmark driver and its helpers
-├── engines/rust_engine/           # Cargo crate, cdylib via maturin
+├── engines/rust_engine/           # Cargo crate, built by maturin into clg_sam._rust_engine
 │   └── src/lib.rs, greens.rs, convolution.rs, wellbore.rs, special.rs
 ├── examples/                      # five ready-to-run cases + run_examples.py
 ├── validation/                    # compare_with_nrel_sbt.py

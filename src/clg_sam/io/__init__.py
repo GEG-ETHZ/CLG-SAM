@@ -42,7 +42,7 @@ def write_template(path: str | Path, kind: str = "u-loop", overwrite: bool = Fal
     if path.exists() and not overwrite:
         raise FileExistsError(f"{path} already exists (use overwrite=True / --force)")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(template_path(kind).read_text())
+    path.write_text(template_path(kind).read_text(encoding="utf-8"), encoding="utf-8")
     return path
 
 

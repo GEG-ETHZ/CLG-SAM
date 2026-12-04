@@ -100,10 +100,10 @@ def benchmark_engines(
 
     Measures (best of ``repeats``):
 
-    * ``"response tables"`` — building the self/neighbour step-response tables;
-    * ``"history (all steps)"`` — the history convolution evaluated once per time step,
+    * ``"response tables"``: building the self/neighbour step-response tables;
+    * ``"history (all steps)"``: the history convolution evaluated once per time step,
       exactly as during the simulation;
-    * ``f"3D field ({field_points} pts)"`` — rock temperature at points around the wells at
+    * ``f"3D field ({field_points} pts)"``: rock temperature at points around the wells at
       the end of the run.
 
     ``results`` is a result or ``{engine: result}``; the rock history of the first one is

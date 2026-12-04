@@ -235,11 +235,11 @@ class Case:
         """Readable multi-line summary of the case."""
         config = self.config
         lines = [
-            f"case '{self.name}'" + (f" — {self.description}" if self.description else ""),
+            f"case '{self.name}'" + (f": {self.description}" if self.description else ""),
             f"  well:    {type(config.well).__name__}",
             f"  rock:    conductivity = {config.rock.conductivity} W/m/K, "
             f"diffusivity = {config.rock.diffusivity:.3g} m2/s, "
-            f"surface temperature = {config.rock.surface_temperature} °C, "
+            f"surface temperature = {config.rock.surface_temperature} degC, "
             f"gradient = {config.rock.geothermal_gradient * 1e3:g} K/km",
             f"  time:    {sum(config.steps_per_period())} steps of {config.time_step / 3600:g} h"
             + (
@@ -256,7 +256,7 @@ class Case:
             fluid_label = period.fluid if isinstance(period.fluid, str) else "constant-property fluid"
             lines.append(
                 f"    - {period.name}: {period.duration / 86400:g} d, {fluid_label}, "
-                f"{period.mass_flow:g} kg/s, {period.inlet_temperature:g} °C, "
+                f"{period.mass_flow:g} kg/s, {period.inlet_temperature:g} degC, "
                 f"{period.inlet_pressure / 1e5:g} bar"
             )
         lines.append(f"  engines: {', '.join(self.engines)} (figures from {self.primary_engine})")
@@ -277,7 +277,7 @@ def read_input(path: str | Path) -> dict[str, Any]:
     """
     path = Path(path)
     suffix = path.suffix.lower()
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8-sig")
     if suffix == ".toml":
         try:
             import tomllib
@@ -441,7 +441,7 @@ def _operation_rows(path: Path, problems: list[str]) -> list[_Table]:
     if not path.is_file():
         problems.append(f"'operation_file': file not found: {path}")
         return []
-    with open(path, newline="") as fh:
+    with open(path, newline="", encoding="utf-8-sig") as fh:
         lines = [ln for ln in fh if ln.strip() and not ln.lstrip().startswith("#")]
     rows = list(csv.DictReader(lines))
     if not rows:

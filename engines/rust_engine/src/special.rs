@@ -1,10 +1,10 @@
 //! Special functions and quadrature rules shared by the Green's function kernels.
 //!
-//! * `erfc` — complementary error function. By default this is the platform C
+//! * `erfc`: complementary error function. By default this is the platform C
 //!   math library implementation (glibc / macOS libm / UCRT), accurate to
 //!   ~1 ulp. The feature `pure-erfc` switches to a dependency-free
 //!   series/continued-fraction version.
-//! * `GaussLegendre` — n-point rule on [-1, 1] by the Golub–Welsch eigenvalue
+//! * `GaussLegendre`: n-point rule on [-1, 1] by the Golub-Welsch eigenvalue
 //!   method (identical algorithm in the NumPy reference).
 
 #[cfg(not(feature = "pure-erfc"))]
@@ -76,7 +76,7 @@ pub fn erfc_pure(x: f64) -> f64 {
     }
 }
 
-/// Gauss–Legendre nodes and weights on [-1, 1] by the Golub–Welsch method.
+/// Gauss-Legendre nodes and weights on [-1, 1] by the Golub-Welsch method.
 ///
 /// The nodes are the eigenvalues of the symmetric tridiagonal Jacobi matrix of
 /// the Legendre three-term recurrence (zero diagonal, off-diagonal

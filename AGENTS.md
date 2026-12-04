@@ -22,20 +22,22 @@ just test -k name     # arguments go to pytest
 just rust             # Rust engine: rustfmt --check, clippy (warnings are errors), cargo test
 just rust-fix         # format the Rust engine
 just check rust       # everything CI runs
+uv build              # source package and a wheel for this platform, in dist/
 uv run clg-sam run examples/uloop_circulation_10yr.yaml   # one case
 ```
 
-Without a Rust toolchain, set `export UV_NO_GROUP=rust` so that uv does not try to build the
-engine, and set `engines: ["NumPy"]` under `simulation` in the input file. Tests marked
-`rust_engine` are then skipped; in CI (`CI` set) they fail instead, so CI always runs them.
+Building from source (`uv sync`) needs a Rust toolchain; users install a wheel and need none.
+`.github/workflows/wheels.yml` builds the wheels for Linux, macOS and Windows and runs the
+tests against each; it runs on pull requests that touch the engine or the build, on `main`
+and on tags, or by hand: `gh workflow run wheels.yml --ref <branch>`.
 
 ## Layout
 
 - `src/clg_sam/`: Python package (CLI, input files in `io/`, simulation in
   `orchestrator.py`, `fluid_dynamics.py`, `rock_sbt.py`, engine adapters in `backends/`,
   figures in `viz/`)
-- `engines/rust_engine/`: Rust crate `clg_sam_rust_engine`, built by maturin through the uv
-  dependency group `rust`
+- `engines/rust_engine/`: Rust crate `clg_sam_rust_engine`, compiled by maturin into the
+  extension module `clg_sam._rust_engine` of the one clg-sam package (`[tool.maturin]`)
 - `examples/`: ready-to-run input files and `run_examples.py`
 - `validation/`: comparison with NREL SBT (needs `SupplementaryMaterial/`, local only)
 - `docs/`: METHODOLOGY, INPUT_FILE, POSTPROCESSING, ENGINE_SPEC, VALIDATION_AND_BENCHMARK
@@ -50,6 +52,9 @@ engine, and set `engines: ["NumPy"]` under `simulation` in the input file. Tests
 - The Rust and NumPy engines implement the same algorithm (`docs/ENGINE_SPEC.md`) and must
   agree to round-off: change both together.
 - Names and units follow `CONTRIBUTING.md` (descriptive names, SI units, temperatures in °C).
+- Code, templates, examples, the viewer, tests and settings are plain ASCII (a test checks it;
+  figures use `\N{DEGREE SIGN}`-style escapes). Every text file is opened with
+  `encoding="utf-8"` (`"utf-8-sig"` for files users write); CI fails a test that omits it.
 - Update `docs/` together with the code it describes, and `CHANGELOG.md` for every pull
   request into `main`.
 - Never commit `SupplementaryMaterial/`: papers and third-party code under other licences.

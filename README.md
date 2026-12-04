@@ -1,6 +1,7 @@
 # CLG-SAM
 
 [![CI](https://github.com/GEG-ETHZ/CLG-SAM/actions/workflows/ci.yml/badge.svg)](https://github.com/GEG-ETHZ/CLG-SAM/actions/workflows/ci.yml)
+[![Wheels](https://github.com/GEG-ETHZ/CLG-SAM/actions/workflows/wheels.yml/badge.svg)](https://github.com/GEG-ETHZ/CLG-SAM/actions/workflows/wheels.yml)
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](LICENSE)
 
 **Closed Loop Geothermal – Semi Analytical Model.** CLG-SAM simulates closed-loop geothermal wells (Advanced Geothermal Systems, AGS) over months to decades: heat production and seasonal thermal storage, with water or supercritical CO₂. It models the wellbore as a 1D transient hydraulic–thermal network and couples it to a semi-analytical **Slender-Body-Theory (SBT)** rock model. A ten-year case runs in seconds.
@@ -28,15 +29,15 @@ CLG-SAM is developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/) and a stable [Rust toolchain](https://rustup.rs).
+Ready-built packages (wheels) for Windows, macOS and Linux come with the first release on PyPI; then `pip install clg-sam` is all it takes, without Rust. Until then, install from the repository. You need [uv](https://docs.astral.sh/uv/) and a stable [Rust toolchain](https://rustup.rs):
 
 ```bash
 git clone https://github.com/GEG-ETHZ/CLG-SAM.git
 cd CLG-SAM
-uv sync                      # creates .venv and builds the Rust engine
+uv sync                      # creates .venv and builds clg-sam with its Rust engine
 ```
 
-**No Rust toolchain?** Use the NumPy engine, which gives the same results, more slowly. Set `UV_NO_GROUP=rust` before `uv sync` and keep it set, so that uv does not try to build the Rust engine (macOS and Linux: `export UV_NO_GROUP=rust`; Windows PowerShell: `$env:UV_NO_GROUP = "rust"`). The example cases and the files that `clg-sam init` writes use the Rust engine: in your copy, set `engines: ["NumPy"]` under `simulation`.
+**No Rust toolchain?** Download the wheel for your system from the latest run of the [Wheels workflow](https://github.com/GEG-ETHZ/CLG-SAM/actions/workflows/wheels.yml) (under *Artifacts*), unzip it and install the `.whl` file inside with `pip install <file name>`. Then run the commands below without `uv run`.
 
 All commands below run in the repository folder. `uv run` uses the project's environment, so nothing needs to be activated. [just](https://just.systems) comes with the project and gives short commands: `uv run just <recipe>`.
 

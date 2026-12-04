@@ -47,9 +47,6 @@ dev = [
     { name = "rust-just" },
     { name = "types-pyyaml" },
 ]
-rust = [
-    { name = "clg-sam-rust-engine" },
-]
 
 [package.metadata]
 requires-dist = [
@@ -72,20 +69,6 @@ dev = [
     { name = "rust-just", specifier = ">=1.40" },
     { name = "types-pyyaml" },
 ]
-rust = [{ name = "clg-sam-rust-engine", directory = "engines/rust_engine" }]
-
-[[package]]
-name = "clg-sam-rust-engine"
-version = "0.1.0"
-source = { directory = "engines/rust_engine" }
-dependencies = [
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "numpy", specifier = ">=1.24" }]
 
 [[package]]
 name = "colorama"

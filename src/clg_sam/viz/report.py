@@ -168,7 +168,7 @@ def full_report(  # noqa: C901
         fig("runtime", "Engine run-time comparison", plots.plot_runtime, results_by_engine, kernels=kernels)
     out.mkdir(parents=True, exist_ok=True)
     if write_data and "json" in formats:
-        (out / "comparison.json").write_text(json.dumps(_jsonable(comparison), indent=2))
+        (out / "comparison.json").write_text(json.dumps(_jsonable(comparison), indent=2), encoding="utf-8")
 
     from ..io.outputs import master_path
 
@@ -212,7 +212,7 @@ def _write_markdown(
         + (
             f"{step_lengths_hours[0]:g} h"
             if np.ptp(step_lengths_hours) < 1e-9
-            else f"{step_lengths_hours.min():.3g}–{step_lengths_hours.max():.3g} h"
+            else f"{step_lengths_hours.min():.3g}-{step_lengths_hours.max():.3g} h"
         )
         + f", {res.time[-1] / DAY:.2f} days"
     )
@@ -222,14 +222,14 @@ def _write_markdown(
         + "; ".join(
             f"{period.name} ({period.duration / DAY:g} d, "
             f"{period.fluid if isinstance(period.fluid, str) else 'constant-property fluid'}, "
-            f"{period.mass_flow:g} kg/s, {period.inlet_temperature:g} °C, "
+            f"{period.mass_flow:g} kg/s, {period.inlet_temperature:g} degC, "
             f"{period.inlet_pressure / 1e5:g} bar)"
             for period in shown
         )
-        + (" …" if len(res.config.periods) > len(shown) else "")
+        + (" ..." if len(res.config.periods) > len(shown) else "")
     )
     md_lines.append(
-        f"- Final wellhead: outlet temperature = {res.outlet_temperature[-1]:.2f} °C, "
+        f"- Final wellhead: outlet temperature = {res.outlet_temperature[-1]:.2f} degC, "
         f"outlet pressure = {res.outlet_pressure[-1] / 1e5:.2f} bar, "
         f"heat from rock = {res.rock_heat_flow[-1] / 1e6:.3f} MW"
     )
@@ -290,4 +290,4 @@ def _write_markdown(
     for title, figure_path in figs:
         md_lines += ["", f"### {title}", "", f"![{title}]({figure_path.relative_to(path.parent).as_posix()})"]
     md_lines.append("")
-    path.write_text("\n".join(md_lines))
+    path.write_text("\n".join(md_lines), encoding="utf-8")

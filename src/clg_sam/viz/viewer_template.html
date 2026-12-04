@@ -33,16 +33,16 @@
 <div class="viewbar">
   <label for="view">View</label>
   <select id="view"></select>
-  <button id="prev" title="previous (←)">◀</button><button id="next" title="next (→)">▶</button>
+  <button id="prev" title="previous (&larr;)">&#9664;</button><button id="next" title="next (&rarr;)">&#9654;</button>
 </div>
 <div id="gallery"><img id="figimg" alt=""><p class="cap" id="figcap"></p></div>
 <div id="interactive">
 <div class="controls">
   <label>quantity
     <select id="qty">
-      <option value="fluid">fluid temperature [°C]</option>
-      <option value="wall">rock-wall temperature [°C]</option>
-      <option value="q">heat flux rock → fluid [W/m]</option>
+      <option value="fluid">fluid temperature [&deg;C]</option>
+      <option value="wall">rock-wall temperature [&deg;C]</option>
+      <option value="q">heat flux rock &rarr; fluid [W/m]</option>
     </select></label>
   <label>time <input id="t" type="range" min="0" value="0" step="1"></label>
   <span id="tlabel"></span>
@@ -63,7 +63,7 @@ function showView() {
   document.getElementById('interactive').style.display = inter ? '' : 'none';
   document.getElementById('gallery').style.display = inter ? 'none' : 'block';
   if (!inter) { const f = FIGS[+v]; const img = document.getElementById('figimg');
-    img.src = f.src; img.alt = f.title; document.getElementById('figcap').textContent = f.title + ' — ' + f.file; }
+    img.src = f.src; img.alt = f.title; document.getElementById('figcap').textContent = f.title + ' \u2014 ' + f.file; }
   else if (window.Plotly) { Plotly.Plots.resize('view3d'); Plotly.Plots.resize('series'); }
 }
 function step(d) { const n = viewSel.options.length; viewSel.selectedIndex = (viewSel.selectedIndex + d + n) % n; showView(); }
@@ -102,19 +102,19 @@ function traces(k, which) {
       const v = b.nodes.map(n => S.node_temperature[k][n]);
       return Object.assign({}, common, {
         name: b.name, x: b.nodes.map(n => S.node_xyz[n][0]), y: b.nodes.map(n => S.node_xyz[n][1]), z: b.nodes.map(n => S.node_xyz[n][2]),
-        text: v.map(t => b.name + ': ' + t.toFixed(2) + ' °C'),
+        text: v.map(t => b.name + ': ' + t.toFixed(2) + ' \u00b0C'),
         line: { width: 7, color: v, colorscale: scales.fluid, cmin, cmax },
-        marker: { size: 2.5, color: v, colorscale: scales.fluid, cmin, cmax, showscale: i === 0, colorbar: { title: '°C' } } });
+        marker: { size: 2.5, color: v, colorscale: scales.fluid, cmin, cmax, showscale: i === 0, colorbar: { title: '\u00b0C' } } });
     });
   }
   const src = which === 'wall' ? S.rock_wall_temperature[k] : S.rock_heat_flux[k];
   const x = [], y = [], z = [], c = [], txt = [];
   S.elements.start.forEach((a, e) => { const b = S.elements.end[e]; const v = src[e];
     x.push(a[0], b[0], null); y.push(a[1], b[1], null); z.push(a[2], b[2], null); c.push(v, v, v);
-    const t = 'element ' + e + ': ' + v.toFixed(which === 'q' ? 1 : 2) + (which === 'q' ? ' W/m' : ' °C'); txt.push(t, t, ''); });
+    const t = 'element ' + e + ': ' + v.toFixed(which === 'q' ? 1 : 2) + (which === 'q' ? ' W/m' : ' \u00b0C'); txt.push(t, t, ''); });
   return [Object.assign({}, common, { name: which === 'wall' ? 'rock wall' : 'heat flux', x, y, z, text: txt,
     line: { width: 8, color: c, colorscale: scales[which], cmin, cmax },
-    marker: { size: 2, color: c, colorscale: scales[which], cmin, cmax, showscale: true, colorbar: { title: which === 'q' ? 'W/m' : '°C' } } })];
+    marker: { size: 2, color: c, colorscale: scales[which], cmin, cmax, showscale: true, colorbar: { title: which === 'q' ? 'W/m' : '\u00b0C' } } })];
 }
 
 const v3 = document.getElementById('view3d'), vs = document.getElementById('series');
@@ -132,17 +132,17 @@ function sceneLayout() {
 }
 function draw() {
   const k = +slider.value, step = S.frames[k];
-  tlabel.textContent = 't = ' + S.time_days_all[step].toFixed(2) + ' d — ' + S.period_names[S.period[k]] +
-    ' — outlet temperature = ' + S.outlet_temperature_all[step].toFixed(2) + ' °C';
+  tlabel.textContent = 't = ' + S.time_days_all[step].toFixed(2) + ' d \u2014 ' + S.period_names[S.period[k]] +
+    ' \u2014 outlet temperature = ' + S.outlet_temperature_all[step].toFixed(2) + ' \u00b0C';
   Plotly.react('view3d', traces(k, qty.value), layout3d, { responsive: true });
   Plotly.relayout('series', { shapes: [{ type: 'line', x0: S.time_days_all[step], x1: S.time_days_all[step], yref: 'paper', y0: 0, y1: 1, line: { color: '#888', dash: 'dot' } }] });
 }
 Plotly.newPlot('series', [
-  { x: S.time_days_all, y: S.outlet_temperature_all, name: 'outlet temperature [°C]', line: { color: '#d62728' } },
-  { x: S.time_days_all, y: S.inlet_temperature_all, name: 'inlet temperature [°C]', line: { color: '#888' } },
-  { x: S.time_days_all, y: S.rock_heat_flow_MW_all, name: 'Q rock → fluid [MW]', yaxis: 'y2', line: { color: '#1f77b4' } }],
+  { x: S.time_days_all, y: S.outlet_temperature_all, name: 'outlet temperature [\u00b0C]', line: { color: '#d62728' } },
+  { x: S.time_days_all, y: S.inlet_temperature_all, name: 'inlet temperature [\u00b0C]', line: { color: '#888' } },
+  { x: S.time_days_all, y: S.rock_heat_flow_MW_all, name: 'Q rock \u2192 fluid [MW]', yaxis: 'y2', line: { color: '#1f77b4' } }],
   { height: vs.clientHeight, paper_bgcolor: bg, plot_bgcolor: bg, font: { color: ink }, margin: { l: 50, r: 50, t: 10, b: 35 }, xaxis: { title: 'time [days]' },
-    yaxis: { title: '°C' }, yaxis2: { title: 'MW', overlaying: 'y', side: 'right' }, legend: { orientation: 'h' } });
+    yaxis: { title: '\u00b0C' }, yaxis2: { title: 'MW', overlaying: 'y', side: 'right' }, legend: { orientation: 'h' } });
 slider.addEventListener('input', draw); qty.addEventListener('change', draw);
 draw();
 </script>
