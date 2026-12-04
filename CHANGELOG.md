@@ -7,6 +7,12 @@ adopt SemVer strictly.
 
 ## [In Development]
 
+*(Nothing yet.)*
+
+## PR #3 — 2026-12-04: Readable figures and two new warnings
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/3).
+
 ### Added
 
 - README: the example U-loop in the interactive 3D viewer, below the scheme figure.
