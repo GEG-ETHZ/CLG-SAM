@@ -7,6 +7,12 @@ adopt SemVer strictly.
 
 ## [In Development]
 
+*(Nothing yet.)*
+
+## PR #2 — 2026-12-04: Landing-page README
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/2).
+
 ### Changed
 
 - README: a landing page with a figure, a status note, a quick start that runs an example
