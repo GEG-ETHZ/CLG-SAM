@@ -100,6 +100,7 @@ def _shade_periods(ax: Axes, res: SimulationResult, label: bool = False) -> None
         return
     step_end_days = res.time / DAY
     step_start_days = (res.time - res.step_length) / DAY  # start of every step
+    total_days = step_end_days[-1] - step_start_days[0]
     for period_index, name in enumerate(res.period_names):
         period_steps = np.where(res.period == period_index)[0]
         if not period_steps.size:
@@ -110,6 +111,7 @@ def _shade_periods(ax: Axes, res: SimulationResult, label: bool = False) -> None
         if label and (
             len(res.period_names) <= 8 or name not in res.period_names[:period_index]
         ):  # many periods: name once
+            narrow = end_day - start_day < 0.12 * total_days  # horizontal names would overlap
             ax.text(
                 0.5 * (start_day + end_day),
                 0.97,
@@ -117,7 +119,8 @@ def _shade_periods(ax: Axes, res: SimulationResult, label: bool = False) -> None
                 transform=ax.get_xaxis_transform(),
                 ha="center",
                 va="top",
-                fontsize=7.5,
+                rotation=90 if narrow else 0,
+                fontsize=7 if narrow else 7.5,
                 color="0.35",
             )
 
@@ -230,23 +233,29 @@ def _plan_and_side(plan_ax: Axes | None, side_ax: Axes, net: FlowNetwork, colors
                     xytext=(branch_xyz[middle, 0], branch_xyz[middle, column]),
                     arrowprops={"arrowstyle": "-|>", "color": color, "lw": 1.5},
                 )
+    node_x = net.node_xyz[:, 0]
+    middle_x = 0.5 * (node_x.min() + node_x.max())
+    shared_wellhead = bool(np.allclose(net.node_xyz[net.inlet_node], net.node_xyz[net.outlet_node]))
     for ax, column in ((plan_ax, 1), (side_ax, 2)):
         if ax is None:
             continue
-        for node, node_label, marker_color, label_offset in (
-            (net.inlet_node, "inlet", "#1f77b4", -6),
-            (net.outlet_node, "outlet", "#d62728", 6),
+        for row, (node, node_label, marker_color) in enumerate(
+            ((net.inlet_node, "inlet", "#1f77b4"), (net.outlet_node, "outlet", "#d62728"))
         ):
             point = net.node_xyz[node]
             ax.plot(point[0], point[column], "o", color=marker_color, ms=8, zorder=5)
+            # labels point into the plot so they stay inside the axes; a shared wellhead stacks them
+            inward = 8 if point[0] <= middle_x else -8
+            vertical = (-12 if column == 2 else 6) - (12 * row if shared_wellhead else 0)
             ax.annotate(
                 node_label,
                 (point[0], point[column]),
                 textcoords="offset points",
-                xytext=(label_offset, -12 if column == 2 else 6),
+                xytext=(inward, vertical),
                 fontsize=8,
                 color=marker_color,
-                ha="right" if label_offset < 0 else "left",
+                ha="left" if inward > 0 else "right",
+                va="center",
             )
         ax.grid(alpha=0.3)
     if plan_ax is not None:
@@ -258,7 +267,9 @@ def _plan_and_side(plan_ax: Axes | None, side_ax: Axes, net: FlowNetwork, colors
     side_ax.set_ylabel("z [m]")
     side_ax.set_title("side view (x–z)")
     side_ax.axhline(0, color="0.4", lw=0.8)
-    side_ax.text(side_ax.get_xlim()[0], 0, " ground surface", ha="left", va="bottom", fontsize=8, color="0.4")
+    side_ax.text(
+        sum(side_ax.get_xlim()) / 2, 0, "ground surface", ha="center", va="bottom", fontsize=8, color="0.4"
+    )
 
 
 def _layer_color(name: str, kind: str) -> str:
@@ -614,7 +625,8 @@ def plot_wellhead(results: Results, path: str | Path | None = None) -> Figure:
     _shade_periods(ax[1], ref, label=True)
     for panel in axes[-1]:
         panel.set_xlabel("time [days]")
-    fig.suptitle(f"Wellhead conditions — {ref.network.topology}", y=1.0)
+    topologies = dict.fromkeys(result.network.topology for result in results_by_engine.values())
+    fig.suptitle(f"Wellhead conditions — {' vs '.join(topologies)}", y=1.0)
     fig.tight_layout()
     return _finish(fig, path)
 
