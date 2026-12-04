@@ -7,6 +7,11 @@ adopt SemVer strictly.
 
 ## [In Development]
 
+*(Nothing yet.)*
+
+## PR #1 — 2026-12-04: Standalone repository with the GEG checks
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/1).
 Standalone repository: CLG-SAM moves to its own repository, GEG-ETHZ/CLG-SAM, with the
 group's checks and CI.
 
