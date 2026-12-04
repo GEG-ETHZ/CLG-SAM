@@ -37,6 +37,7 @@ from __future__ import annotations
 import enum
 import math
 import time
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -387,7 +388,9 @@ class Simulator:
         cell_mass_factor = net.cell_area * solver.cell_length
         rows = self._rows
         enthalpy_old = state.enthalpy.copy()
+        unconverged_steps, period_steps = 0, 0
         for time_step in cfg.steps_for(period.duration):
+            period_steps += 1
             rock.begin_step(time_step)
             history_term = rock.history_term()
             state, diagnostics = solver.solve_step(
@@ -443,13 +446,21 @@ class Simulator:
                 ("branch_fractions", state.branch_fractions),
             ):
                 rows[key].append(value)
-            if verbose and not diagnostics.converged:
-                print(f"[{cfg.backend_name}] t={self.time / 86400:8.3f} d {period.name}: not converged")
+            if not diagnostics.converged:
+                unconverged_steps += 1
+                if verbose:
+                    print(f"[{cfg.backend_name}] t={self.time / 86400:8.3f} d {period.name}: not converged")
         if verbose:
             print(
                 f"[{cfg.backend_name}] t={self.time / 86400:8.2f} d end of '{period.name}': "
                 f"outlet {state.temperature[net.outlet_node]:7.2f} C, "
                 f"{state.pressure[net.outlet_node] / 1e5:7.2f} bar"
+            )
+        if unconverged_steps:
+            warnings.warn(
+                f"period '{period.name}': {unconverged_steps} of {period_steps} time steps did not converge "
+                "(result.converged marks them); try a shorter time step or more Picard iterations",
+                stacklevel=2,
             )
         self.state = state
         self._run_time += time.perf_counter() - wall_start

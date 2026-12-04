@@ -207,7 +207,12 @@ def load_results(path: str | Path, engines: Sequence[str] | None = None) -> dict
             net = build_network(cfg.well)
             try:
                 backend = get_backend(cfg.backend_name)
-            except Exception:
+            except ImportError:
+                warnings.warn(
+                    f"{path.name}: the {cfg.backend_name} engine is not available here; "
+                    "the NumPy engine rebuilds the rock model instead (same results, slower)",
+                    stacklevel=2,
+                )
                 backend = get_backend("NumPy")
             wellhead, fields = engine_group["wellhead"], engine_group["fields"]
             rock_heat_flux = fields["rock_heat_flux_W_m"][()]
