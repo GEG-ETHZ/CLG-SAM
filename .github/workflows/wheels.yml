@@ -1,0 +1,90 @@
+name: Wheels
+
+# Builds the clg-sam wheels (the Python code with the compiled Rust engine, one wheel per
+# platform, abi3: Python 3.10 and later) and the sdist, and runs the test suite against each
+# installed wheel on its own platform. Installing a wheel needs no Rust toolchain.
+# It runs when the engine or the build changes, after every merge into main, on version tags,
+# and by hand (gh workflow run wheels.yml --ref <branch>), not on every pull request:
+# macOS minutes count ten times, Windows minutes twice.
+on:
+  pull_request:
+    paths:
+      - "engines/**"
+      - "src/clg_sam/backends/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/wheels.yml"
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+# Actions are pinned to commits, not tags: a tag can be moved onto other code.
+jobs:
+  wheel:
+    name: wheel (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux x86_64 also tests the oldest and the newest Python the wheel supports.
+          - { platform: linux-x86_64, runner: ubuntu-latest, target: x86_64, python: "3.10 3.14" }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm, target: aarch64, python: "3.12" }
+          - { platform: macos-arm64, runner: macos-latest, target: aarch64, python: "3.12" }
+          - { platform: macos-x86_64, runner: macos-15-intel, target: x86_64, python: "3.12" }
+          - { platform: windows-x86_64, runner: windows-latest, target: x64, python: "3.12" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false  # the job uploads artifacts; keep the token out of them
+      # On Linux, maturin builds inside a manylinux container, so the wheel runs on any
+      # common Linux distribution.
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist
+          manylinux: auto
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # A fresh environment with only the wheel and pytest: the tests import clg_sam from
+      # the installed wheel, not from src/.
+      - name: Test the installed wheel
+        shell: bash
+        run: |
+          for python in ${{ matrix.python }}; do
+            uv run --no-project --isolated --python "$python" --with dist/*.whl --with pytest \
+              python -c "import clg_sam, clg_sam._rust_engine as engine; assert 'site-packages' in clg_sam.__file__, clg_sam.__file__; print(engine.engine_info())"
+            uv run --no-project --isolated --python "$python" --with dist/*.whl --with pytest \
+              pytest tests -p no:cacheprovider
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.platform }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false  # the job uploads artifacts; keep the token out of them
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      # uv build makes the sdist and then a wheel from it, so a missing file fails here.
+      # This is the path pip takes on a platform without a wheel (it needs Rust).
+      - run: uv build --out-dir dist
+      - run: |
+          uv run --no-project --isolated --with dist/*.whl \
+            python -c "import clg_sam._rust_engine as engine; print(engine.engine_info())"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
