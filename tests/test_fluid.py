@@ -369,7 +369,6 @@ def _case_with_layers(
     return load_case(d).config
 
 
-@pytest.mark.rust_engine  # cases use the default engine, Rust
 @pytest.mark.parametrize("kind", ["u-loop", "coaxial"])
 def test_wall_storage_energy_balance_and_limits(kind: str) -> None:
     """Layer heat storage conserves energy; a vanishing capacity reproduces the steady layers."""
@@ -384,7 +383,6 @@ def test_wall_storage_energy_balance_and_limits(kind: str) -> None:
     )  # storage matters while shut in
 
 
-@pytest.mark.rust_engine
 @pytest.mark.parametrize("kind", ["u-loop", "coaxial"])
 def test_rust_wellbore_solve_matches_numpy(kind: str) -> None:
     """The Rust wellbore solver reproduces the NumPy solver."""
@@ -424,7 +422,6 @@ def test_jackson_exponent_and_pseudo_critical_temperature() -> None:
     assert np.isnan(co2_pseudo_critical_temperature[2])
 
 
-@pytest.mark.rust_engine  # default engine
 def test_jackson_model_runs_on_sco2_cycle() -> None:
     import dataclasses
 
@@ -439,7 +436,6 @@ def test_jackson_model_runs_on_sco2_cycle() -> None:
     )  # different film, same rock-limited outcome
 
 
-@pytest.mark.rust_engine  # default engine
 def test_jackson_correction_leaves_laminar_flow_unchanged() -> None:
     """Jackson's property factor corrects turbulent forced convection only.
 
@@ -460,7 +456,6 @@ def test_jackson_correction_leaves_laminar_flow_unchanged() -> None:
 
 
 # ---------------------------------------------------- step by step, travel time ---
-@pytest.mark.rust_engine  # default engine
 def test_step_by_step_equals_run_and_travel_time() -> None:
     import dataclasses
 

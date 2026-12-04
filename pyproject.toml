@@ -31,26 +31,27 @@ dev = [
     "types-PyYAML",  # type stubs for mypy
     "rust-just>=1.40",  # task runner (just)
 ]
-# Rust engine, built from engines/rust_engine with maturin (needs a Rust toolchain). Without it
-# (UV_NO_GROUP=rust), input files must set engines: ["NumPy"], and the tests marked rust_engine
-# are skipped (in CI they fail instead).
-rust = ["clg-sam-rust-engine"]
+
+# maturin builds one package: the Python code from src/ and the Rust engine from
+# engines/rust_engine as the extension module clg_sam._rust_engine. A wheel needs no Rust;
+# building from source (uv sync, an sdist) needs a Rust toolchain.
+[build-system]
+requires = ["maturin>=1.9,<2.0"]
+build-backend = "maturin"
+
+[tool.maturin]
+manifest-path = "engines/rust_engine/Cargo.toml"
+python-source = "src"
+module-name = "clg_sam._rust_engine"
 
 [tool.uv]
-default-groups = ["dev", "rust"]
-
-[tool.uv.sources]
-clg-sam-rust-engine = { path = "engines/rust_engine" }
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build]
-sources = ["src"]
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/clg_sam"]
+# rebuild on `uv sync` whenever the Rust engine changes; Python files are used in place
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "engines/rust_engine/Cargo.toml" },
+    { file = "engines/rust_engine/Cargo.lock" },
+    { file = "engines/rust_engine/src/**/*.rs" },
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -98,5 +99,5 @@ strict = true
 exclude_gitignore = true  # skip SupplementaryMaterial/ and build output, as git does
 
 [[tool.mypy.overrides]]
-module = ["CoolProp.*", "h5py.*", "scipy.*", "mpl_toolkits.*", "pandas.*", "tomli", "clg_sam_rust_engine"]
+module = ["CoolProp.*", "h5py.*", "scipy.*", "mpl_toolkits.*", "pandas.*", "tomli", "clg_sam._rust_engine"]
 ignore_missing_imports = true

@@ -22,7 +22,7 @@ from clg_sam.rock_sbt import (
     time_grid,
 )
 
-ENGINES = ["NumPy", pytest.param("Rust", marks=pytest.mark.rust_engine)]
+ENGINES = ["NumPy", "Rust"]
 CylinderTable = tuple[float, float, NDArray[np.float64]]  # (log10 Fourier min, log10 step, response values)
 DIFFUSIVITY, CONDUCTIVITY = 1.15e-6, 2.8
 
@@ -120,7 +120,6 @@ def test_pair_response_vs_independent_quadrature(name: str, cylinder_response: C
     assert tables.pair_step_response[0, 0] == pytest.approx(reference, rel=1e-6)
 
 
-@pytest.mark.rust_engine
 @pytest.mark.parametrize("name", ["Rust"])
 def test_compiled_engines_match_numpy_reference(
     name: str, branched: SegmentArrays, cylinder_response: CylinderTable
@@ -246,7 +245,6 @@ def test_merging_conserves_energy_and_stays_close(branched: SegmentArrays) -> No
     )
 
 
-@pytest.mark.rust_engine
 def test_rust_history_and_merging_match_numpy(
     branched: SegmentArrays, cylinder_response: CylinderTable
 ) -> None:

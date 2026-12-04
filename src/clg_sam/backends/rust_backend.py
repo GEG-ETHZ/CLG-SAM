@@ -1,4 +1,4 @@
-"""Rust backend: PyO3 extension ``clg_sam_rust_engine`` (built by ``uv sync`` through maturin).
+"""Rust backend: the PyO3 extension ``clg_sam._rust_engine``, built into the clg-sam package by maturin.
 
 Arrays are handed to Rust as C-contiguous NumPy buffers that Rust borrows
 in place (zero copy); returned tables are Rust ``Vec``s moved into NumPy.
@@ -14,8 +14,9 @@ from numpy.typing import NDArray
 from .base import KernelOptions, ResponseTables, SBTBackend, SegmentArrays
 
 ENGINE_NOT_BUILT = (
-    "The Rust engine is not built. Run `uv sync` with a Rust toolchain installed (and without\n"
-    'UV_NO_GROUP=rust), or set engines: ["NumPy"] under simulation in the input file.'
+    "The Rust engine is missing from this installation of clg-sam. Reinstall clg-sam; in a clone\n"
+    'of the repository, run `uv sync` with a Rust toolchain installed. Or set engines: ["NumPy"]\n'
+    "under simulation in the input file."
 )
 
 
@@ -31,7 +32,7 @@ class RustBackend(SBTBackend):
             ImportError: If the Rust engine is not built.
         """
         try:
-            import clg_sam_rust_engine as engine
+            import clg_sam._rust_engine as engine
         except ImportError as exc:  # pragma: no cover - depends on local build
             raise ImportError(ENGINE_NOT_BUILT) from exc
         self._engine = engine
@@ -161,7 +162,7 @@ class RustWellbore:
             ImportError: If the Rust engine is not built.
         """
         try:
-            import clg_sam_rust_engine as engine
+            import clg_sam._rust_engine as engine
         except ImportError as exc:  # pragma: no cover - depends on local build
             raise ImportError(ENGINE_NOT_BUILT) from exc
         self._engine = engine

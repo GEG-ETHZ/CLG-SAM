@@ -8,10 +8,11 @@
 //!   merging and the 3D rock-temperature field evaluation,
 //! * [`wellbore`]    assembly and sparse LU solve of the wellbore energy + rock system.
 //!
-//! Python bindings (feature `python`) accept C-contiguous `float64`/`int64`
-//! NumPy arrays and borrow them without copying; results are moved into new
-//! NumPy arrays without copying. All heavy loops run with the GIL released on
-//! the rayon thread pool (`RAYON_NUM_THREADS` controls its size).
+//! Python bindings (feature `python`, imported as `clg_sam._rust_engine`) accept
+//! C-contiguous `float64`/`int64` NumPy arrays and borrow them without copying;
+//! results are moved into new NumPy arrays without copying. All heavy loops run
+//! with the GIL released on the rayon thread pool (`RAYON_NUM_THREADS` controls
+//! its size).
 
 pub mod convolution;
 pub mod greens;
@@ -493,6 +494,7 @@ mod python {
     }
 
     #[pymodule]
+    #[pyo3(name = "_rust_engine")]
     fn clg_sam_rust_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_function(wrap_pyfunction!(build_response_tables, m)?)?;
         m.add_function(wrap_pyfunction!(history, m)?)?;
