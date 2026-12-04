@@ -32,8 +32,8 @@ dev = [
     "rust-just>=1.40",  # task runner (just)
 ]
 # Rust engine, built from engines/rust_engine with maturin (needs a Rust toolchain). Without it
-# (UV_NO_GROUP=rust), input files must set engines: ["NumPy"], and the tests that compare the
-# two engines fail.
+# (UV_NO_GROUP=rust), input files must set engines: ["NumPy"], and the tests marked rust_engine
+# are skipped (in CI they fail instead).
 rust = ["clg-sam-rust-engine"]
 
 [tool.uv]

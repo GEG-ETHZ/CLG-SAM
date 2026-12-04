@@ -1,4 +1,4 @@
-"""Rust backend: PyO3 extension ``clg_sam_rust_engine`` (build with maturin).
+"""Rust backend: PyO3 extension ``clg_sam_rust_engine`` (built by ``uv sync`` through maturin).
 
 Arrays are handed to Rust as C-contiguous NumPy buffers that Rust borrows
 in place (zero copy); returned tables are Rust ``Vec``s moved into NumPy.
@@ -12,6 +12,11 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .base import KernelOptions, ResponseTables, SBTBackend, SegmentArrays
+
+ENGINE_NOT_BUILT = (
+    "The Rust engine is not built. Run `uv sync` with a Rust toolchain installed (and without\n"
+    'UV_NO_GROUP=rust), or set engines: ["NumPy"] under simulation in the input file.'
+)
 
 
 class RustBackend(SBTBackend):
@@ -28,11 +33,7 @@ class RustBackend(SBTBackend):
         try:
             import clg_sam_rust_engine as engine
         except ImportError as exc:  # pragma: no cover - depends on local build
-            raise ImportError(
-                "The Rust engine is not built. Run\n"
-                "    cd engines/rust_engine && maturin develop --release\n"
-                "inside the project virtual environment."
-            ) from exc
+            raise ImportError(ENGINE_NOT_BUILT) from exc
         self._engine = engine
 
     def info(self) -> dict[str, Any]:
@@ -162,9 +163,7 @@ class RustWellbore:
         try:
             import clg_sam_rust_engine as engine
         except ImportError as exc:  # pragma: no cover - depends on local build
-            raise ImportError(
-                "The Rust engine is not built (cd engines/rust_engine && maturin develop --release)"
-            ) from exc
+            raise ImportError(ENGINE_NOT_BUILT) from exc
         self._engine = engine
 
     def solve_energy(self, system: dict[str, Any], coefficients: dict[str, Any]) -> NDArray[np.float64]:

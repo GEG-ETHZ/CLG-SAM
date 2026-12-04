@@ -1,8 +1,17 @@
 # CLG-SAM
 
-CLG-SAM (Closed Loop Geothermal – Semi Analytical Model) simulates closed-loop geothermal wells (Advanced Geothermal Systems, AGS) over months to decades. It models the wellbore as a 1D transient hydraulic–thermal network and couples it to a semi-analytical **Slender-Body-Theory (SBT)** rock model. It covers heat production and seasonal thermal storage, with water or supercritical CO₂.
+[![CI](https://github.com/GEG-ETHZ/CLG-SAM/actions/workflows/ci.yml/badge.svg)](https://github.com/GEG-ETHZ/CLG-SAM/actions/workflows/ci.yml)
+[![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](LICENSE)
+
+**Closed Loop Geothermal – Semi Analytical Model.** CLG-SAM simulates closed-loop geothermal wells (Advanced Geothermal Systems, AGS) over months to decades: heat production and seasonal thermal storage, with water or supercritical CO₂. It models the wellbore as a 1D transient hydraulic–thermal network and couples it to a semi-analytical **Slender-Body-Theory (SBT)** rock model. A ten-year case runs in seconds.
 
 CLG-SAM is developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
+
+![A U-loop with four laterals at 4 km depth: plan view, side view and the cross-sections of the vertical wells and the laterals](docs/images/uloop_scheme.png)
+
+*One of the example cases: a U-loop with four laterals at 4 km depth (`examples/uloop_circulation_10yr.yaml`), drawn by CLG-SAM.*
+
+> **Status:** in development (version 0.1.0, pre-release). Input keys, result fields and output files can still change; [CHANGELOG.md](CHANGELOG.md) lists every change.
 
 ## Features
 
@@ -15,25 +24,9 @@ CLG-SAM is developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
 - **Validated** against NREL's SBT code.
 - **Outputs:** one HDF5 results file per run, figures, a Markdown report, ParaView files and an HTML viewer.
 
-## Project layout
-
-```text
-CLG-SAM/
-├── src/clg_sam/     # the Python package: input files, simulation, figures
-├── engines/rust_engine/     # the Rust engine (built automatically by uv)
-├── examples/                # five ready-to-run cases and run_examples.py
-├── validation/              # comparison with NREL SBT
-├── tests/                   # pytest suite
-├── docs/                    # methodology, input file, outputs, validation and benchmark
-├── pyproject.toml, uv.lock  # project and pinned dependencies
-└── justfile                 # shortcuts: just examples, just check, ...
-```
-
-The full source layout is in [CONTRIBUTING.md](CONTRIBUTING.md#source-layout).
-
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/) and a stable [Rust toolchain](https://rustup.rs). [just](https://just.systems) is optional; it gives short commands.
+You need [uv](https://docs.astral.sh/uv/) and a stable [Rust toolchain](https://rustup.rs).
 
 ```bash
 git clone https://github.com/GEG-ETHZ/CLG-SAM.git
@@ -41,11 +34,27 @@ cd CLG-SAM
 uv sync                      # creates .venv and builds the Rust engine
 ```
 
-Without Rust, use `uv sync --no-group rust` and `uv run --no-group rust ...`; the NumPy engine is then used.
+**No Rust toolchain?** Use the NumPy engine, which gives the same results, more slowly. Set `UV_NO_GROUP=rust` before `uv sync` and keep it set, so that uv does not try to build the Rust engine (macOS and Linux: `export UV_NO_GROUP=rust`; Windows PowerShell: `$env:UV_NO_GROUP = "rust"`). The example cases and the files that `clg-sam init` writes use the Rust engine: in your copy, set `engines: ["NumPy"]` under `simulation`.
 
-All commands below run in the `CLG-SAM/` folder. `uv run` uses the project's environment, so nothing needs to be activated.
+All commands below run in the repository folder. `uv run` uses the project's environment, so nothing needs to be activated. [just](https://just.systems) comes with the project and gives short commands: `uv run just <recipe>`.
 
 ## Quick start
+
+Run an example case:
+
+```bash
+uv run clg-sam run examples/uloop_circulation_10yr.yaml
+```
+
+The results go to `examples/output/uloop_circulation_10yr/uloop_circulation_10yr.h5`. Draw the key figures from it:
+
+```bash
+uv run clg-sam plot examples/output/uloop_circulation_10yr/uloop_circulation_10yr.h5
+```
+
+[Example cases](#example-cases) below runs all five examples with figures, ParaView files and an interactive `viewer.html`.
+
+Then set up your own case:
 
 1. Create an annotated input file (`--type u-loop` or `--type coaxial`):
    ```bash
@@ -56,7 +65,7 @@ All commands below run in the `CLG-SAM/` folder. `uv run` uses the project's env
    ```bash
    uv run clg-sam check my_case.yaml
    ```
-4. Run it. The results go to `output/my_case/my_case.h5`:
+4. Run it. The results go to `output/my_case/my_case.h5`, next to the input file:
    ```bash
    uv run clg-sam run my_case.yaml
    ```
@@ -65,7 +74,7 @@ All commands below run in the `CLG-SAM/` folder. `uv run` uses the project's env
    uv run clg-sam plot output/my_case/my_case.h5
    ```
 
-Input files are YAML for people and JSON (or a Python `dict` with the same keys) for exchange with other tools such as TANGO. TOML is also accepted. Every key is described in [docs/INPUT_FILE.md](docs/INPUT_FILE.md).
+Input files are YAML for people and JSON (or a Python `dict` with the same keys) for exchange with other tools, such as TANGO, the techno-economic simulator of ETH Zurich. TOML is also accepted. Every key is described in [docs/INPUT_FILE.md](docs/INPUT_FILE.md).
 
 ## Example cases
 
@@ -79,14 +88,14 @@ Input files are YAML for people and JSON (or a Python `dict` with the same keys)
 | [coaxial_cxc_circulation_10yr](examples/coaxial_cxc_circulation_10yr.yaml) | same | CXC (injection down the tube, production up the annulus), 10 years |
 | [coaxial_seasonal_storage](examples/coaxial_seasonal_storage.yaml) | same, CXA | the seasonal cycle above, from the operation file [seasonal_storage.csv](examples/seasonal_storage.csv) |
 
-Run all five:
+Run all five (needs the Rust engine):
 
 ```bash
-just examples
+uv run just examples
 # or: uv run python examples/run_examples.py
 ```
 
-This takes about 25 s. A case runs again only when its input file changed; otherwise its saved results are loaded. Each case writes `examples/output/<case>/` with the results file, figures, ParaView files and `viewer.html`. Comparison figures (CXA vs CXC, U-loop vs coaxial storage) go to `examples/output/comparisons/`.
+This takes about 30 s. A case runs again only when its input file changed; otherwise its saved results are loaded. Each case writes `examples/output/<case>/` with the results file, figures, ParaView files and `viewer.html`. Comparison figures (CXA vs CXC, U-loop vs coaxial storage) go to `examples/output/comparisons/`.
 
 | case | result |
 |---|---|
@@ -103,7 +112,7 @@ The coaxial wells lose heat between the annulus and the tube, which flow in oppo
 from clg_sam import load_case, viz
 
 case = load_case("my_case.yaml")
-results = viz.run_backends(case.config)          # {"Rust": ..., "NumPy": ...}
+results = viz.run_backends(case.config, backends=case.engines)  # {engine name: result}
 
 viz.plot_wellhead(results, "wellhead.png")       # one line per figure
 viz.plot_profiles(results, "profiles.png")
@@ -133,7 +142,7 @@ See [docs/POSTPROCESSING.md](docs/POSTPROCESSING.md).
 
 ## Validation and performance
 
-On NREL SBT's own examples with matching closures, the outlet temperature after 30 days differs from NREL's by 0.15 °C (coaxial) and 0.6 °C (U-loop). A coupled run of 624 half-hour steps takes about 1 s. Details, and how to reproduce them with `just validate` and `just benchmark`, are in [docs/VALIDATION_AND_BENCHMARK.md](docs/VALIDATION_AND_BENCHMARK.md).
+On NREL SBT's own examples with matching closures, the outlet temperature after 30 days differs from NREL's by 0.15 °C (coaxial) and 0.6 °C (U-loop). A coupled run of 624 half-hour steps takes about 1 s. Details, and how to reproduce them with `uv run just validate` and `uv run just benchmark`, are in [docs/VALIDATION_AND_BENCHMARK.md](docs/VALIDATION_AND_BENCHMARK.md).
 
 ## Documentation
 
@@ -157,6 +166,10 @@ On NREL SBT's own examples with matching closures, the outlet temperature after 
 - **Casing, cement and insulation** each store heat in one lumped node, with no radial profile inside a layer.
 
 Planned improvements are listed in [docs/METHODOLOGY.md §10](docs/METHODOLOGY.md#10-planned-improvements-and-open-questions).
+
+## Contributing
+
+Setup, checks, naming rules, the source layout and how to open a pull request are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

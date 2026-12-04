@@ -777,7 +777,7 @@ Measured on an Apple-silicon Mac with 16 threads:
 | 5 years of daily steps, 130 elements: history march with merging | 0.08 s | 0.63 s |
 | the same without merging | 0.71 s | 4.4 s |
 
-What remains is mostly CoolProp (about 0.11 s) and the Python Picard loop, see §10. `just benchmark` (or `uv run clg-sam benchmark`) reproduces the engine benchmark.
+What remains is mostly CoolProp (about 0.11 s) and the Python Picard loop, see §10. `uv run just benchmark` (or `uv run clg-sam benchmark`) reproduces the engine benchmark.
 
 ---
 

@@ -26,8 +26,8 @@ uv run clg-sam run examples/uloop_circulation_10yr.yaml   # one case
 ```
 
 Without a Rust toolchain, set `export UV_NO_GROUP=rust` so that uv does not try to build the
-engine, and set `engines: ["NumPy"]` under `simulation` in the input file. The test suite
-compares the two engines, so `just check` needs the Rust engine.
+engine, and set `engines: ["NumPy"]` under `simulation` in the input file. Tests marked
+`rust_engine` are then skipped; in CI (`CI` set) they fail instead, so CI always runs them.
 
 ## Layout
 
