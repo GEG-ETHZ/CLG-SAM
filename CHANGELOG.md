@@ -7,6 +7,12 @@ adopt SemVer strictly.
 
 ## [In Development]
 
+*(Nothing yet.)*
+
+## PR #5 — 2026-12-05: Wheels for Linux, macOS and Windows
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/5).
+
 ### Added
 
 - Wheels for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), built by the
