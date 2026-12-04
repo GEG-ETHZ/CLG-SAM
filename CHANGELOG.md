@@ -7,7 +7,27 @@ adopt SemVer strictly.
 
 ## [In Development]
 
-*(Nothing yet.)*
+### Added
+
+- Wheels for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), built by the
+  new workflow `wheels.yml`, which runs the test suite against each installed wheel on its own
+  platform. Installing a wheel needs no Rust toolchain; one wheel per platform serves Python
+  3.10 and later.
+
+### Changed
+
+- clg-sam is one package: maturin builds the Python code and the Rust engine together, and the
+  engine is the module `clg_sam._rust_engine` (before: the separate package
+  `clg_sam_rust_engine`). Building from source (`uv sync`) now always needs a Rust toolchain.
+
+### Removed
+
+- The `rust` dependency group with `UV_NO_GROUP=rust`, and the test marker `rust_engine` with
+  its skipping: the engine is always part of an installed clg-sam.
+
+### Fixed
+
+- A wheel built from the source package held no Python code.
 
 ## PR #3 — 2026-12-04: Readable figures and two new warnings
 

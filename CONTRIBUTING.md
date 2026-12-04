@@ -4,7 +4,7 @@ This page is for people who change the code. To use CLG-SAM, see the [README](RE
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/) and a stable Rust toolchain. [just](https://just.systems) comes with the project as a dev dependency: run the recipes as `uv run just <recipe>`, or as `just <recipe>` once `.venv` is activated.
+You need [uv](https://docs.astral.sh/uv/) and a stable [Rust toolchain](https://rustup.rs). [just](https://just.systems) comes with the project as a dev dependency: run the recipes as `uv run just <recipe>`, or as `just <recipe>` once `.venv` is activated.
 
 ```bash
 uv run just setup   # once: uv sync (builds the Rust engine) and installs the git hooks
@@ -12,7 +12,7 @@ uv run just setup   # once: uv sync (builds the Rust engine) and installs the gi
 
 Run `just setup` once per clone, and again after you move or rename the folder: the environment and the git hooks store absolute paths.
 
-Without a Rust toolchain, set `export UV_NO_GROUP=rust` (for example in your shell profile) so that uv does not try to build the engine, and set `engines: ["NumPy"]` under `simulation` in your input files. The tests that run the Rust engine (marker `rust_engine`) are then skipped; CI builds the engine and runs them all.
+[maturin](https://www.maturin.rs) builds clg-sam as one package (`[tool.maturin]` in `pyproject.toml`): `uv sync` installs the Python code from `src/` in place, so a change to it takes effect at once, and compiles the Rust engine into `src/clg_sam/_rust_engine.*` (not version-controlled). `uv sync` and `uv run` compile the engine again when a file in `engines/rust_engine/` changes. People who only use CLG-SAM install a wheel and need no Rust.
 
 ## Checks
 
@@ -25,6 +25,12 @@ just fix          # format and autofix Python (just rust-fix formats Rust)
 `just check` runs ruff, mypy and pytest for Python; `just rust` runs rustfmt, clippy (warnings are errors) and `cargo test` for the Rust engine. Run `just check rust` before you open a pull request: CI runs both. The Rust checks need the two toolchain components once: `rustup component add rustfmt clippy`. Rust lines follow the same 110-character limit as Python (`engines/rust_engine/rustfmt.toml`).
 
 On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check the commit message; on every push, gitleaks scans the commits not yet pushed. They block direct commits to `main` and `develop`. Tests are not a hook: the full suite takes about 4 minutes, so it runs in `just check` and in CI. CI (`.github/workflows/ci.yml`) runs `just check` and `just rust` on every pull request.
+
+## Wheels
+
+`uv build` writes the source package and a wheel for your own platform to `dist/`.
+
+`.github/workflows/wheels.yml` builds the wheels that users install, for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), and runs the test suite against each installed wheel on its own platform. One wheel per platform serves Python 3.10 and later (abi3). The workflow runs when a pull request changes the engine or the build (`engines/`, `src/clg_sam/backends/`, `pyproject.toml`, `uv.lock`), after every merge into `main`, and on version tags. A change elsewhere that could behave differently on Windows or macOS (file paths, for example) is tested there before the merge with `gh workflow run wheels.yml --ref <branch>`. The wheels of a run are under its *Artifacts*.
 
 ## Names and units
 
@@ -82,7 +88,7 @@ CLG-SAM/
 │   │   ├── report.py              #   full_report (batch of figures + data + report.md)
 │   │   └── viewer.py              #   optional interactive HTML viewer
 │   └── main.py, utils.py          # engine benchmark driver and its helpers
-├── engines/rust_engine/           # Cargo crate, cdylib via maturin
+├── engines/rust_engine/           # Cargo crate, built by maturin into clg_sam._rust_engine
 │   └── src/lib.rs, greens.rs, convolution.rs, wellbore.rs, special.rs
 ├── examples/                      # five ready-to-run cases + run_examples.py
 ├── validation/                    # compare_with_nrel_sbt.py
