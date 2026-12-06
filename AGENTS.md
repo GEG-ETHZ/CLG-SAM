@@ -31,6 +31,9 @@ Building from source (`uv sync`) needs a Rust toolchain; users install a wheel a
 tests against each; it runs on pull requests that touch the engine or the build, on `main`
 and on tags, or by hand: `gh workflow run wheels.yml --ref <branch>`.
 
+The version is set only in `engines/rust_engine/Cargo.toml`. A tag `vX.Y.Z` on `main` publishes
+to PyPI through the Wheels workflow; the steps are in CONTRIBUTING.md under *Releasing*.
+
 ## Layout
 
 - `src/clg_sam/`: Python package (CLI, input files in `io/`, simulation in

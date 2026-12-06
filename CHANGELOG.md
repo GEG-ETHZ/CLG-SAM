@@ -1,13 +1,39 @@
 # Changelog
 
 All notable changes to `CLG-SAM` are documented here.
-`CLG-SAM` does not yet follow [Semantic Versioning](https://semver.org/) — everything is
-pre-release. Once the first public release (`1.0.0`) is cut, the project will
-adopt SemVer strictly.
+Releases before `1.0.0` (0.x, on [PyPI](https://pypi.org/project/clg-sam/)) may change input
+keys, result fields and output files between versions. From `1.0.0` on, `CLG-SAM` follows
+[Semantic Versioning](https://semver.org/). A release is the tag `vX.Y.Z` on `main`; it holds
+the entries of every pull request merged before it.
 
 ## [In Development]
 
 *(Nothing yet.)*
+
+## PR #6 — 2026-12-06: Releases on PyPI
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/6).
+
+### Added
+
+- Releases on PyPI: `pip install clg-sam` installs the wheel for Windows, macOS or Linux. A
+  version tag `vX.Y.Z` makes the Wheels workflow upload the tested wheels and the sdist to PyPI
+  through trusted publishing (no stored token); a manual run uploads to TestPyPI as a rehearsal.
+- Package metadata for PyPI: project links, classifiers, keywords, authors.
+- `CITATION.cff`, so that GitHub offers *Cite this repository*, and README sections on citing
+  and on reporting problems.
+
+### Changed
+
+- The version is set in one place, `engines/rust_engine/Cargo.toml`; the package reads it from
+  there (`clg_sam.__version__`).
+- README: installing with `pip install clg-sam` and a quick start that needs no clone; every
+  link and image is a full URL, so that the PyPI page shows them.
+- mypy checks the code against Python 3.10, the oldest supported version.
+
+### Removed
+
+- The command `clg-sam-benchmark`; `clg-sam benchmark` does the same.
 
 ## PR #5 — 2026-12-05: Wheels for Linux, macOS and Windows
 
