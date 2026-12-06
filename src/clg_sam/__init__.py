@@ -3,7 +3,11 @@
 a Rust computational engine (and a NumPy reference implementation).
 """
 
-__version__ = "0.1.0"  # defined first: submodules import it
+from importlib.metadata import version as _installed_version
+
+# Set in engines/rust_engine/Cargo.toml, the one place for the version. Defined first:
+# submodules import it.
+__version__ = _installed_version("clg-sam")
 
 from .backends import KernelOptions, get_backend
 from .fluid_dynamics import SolverOptions, WellboreFluidSolver, friction_factor

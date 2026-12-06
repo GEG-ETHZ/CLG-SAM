@@ -32,6 +32,7 @@ import difflib
 import json
 import math
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -279,12 +280,13 @@ def read_input(path: str | Path) -> dict[str, Any]:
     suffix = path.suffix.lower()
     text = path.read_text(encoding="utf-8-sig")
     if suffix == ".toml":
-        try:
+        if sys.version_info >= (3, 11):
             import tomllib
-        except ModuleNotFoundError:  # Python 3.10
-            import tomli as tomllib  # type: ignore[no-redef]
+        else:  # Python 3.10
+            import tomli as tomllib
         try:
-            return tomllib.loads(text)
+            data: dict[str, Any] = tomllib.loads(text)  # typed: mypy may not see tomli
+            return data
         except tomllib.TOMLDecodeError as exc:
             raise InputError(str(path), [f"TOML syntax error: {exc}"]) from None
     if suffix == ".json":
