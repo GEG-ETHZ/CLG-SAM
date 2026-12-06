@@ -1,6 +1,6 @@
 [package]
 name = "clg_sam_rust_engine"
-version = "0.1.0"
+# No version: the crate ships only inside clg-sam, whose version is set in pyproject.toml.
 edition = "2021"
 rust-version = "1.88"  # slice::as_chunks
 description = "Slender-Body-Theory kernels and the wellbore energy-system solve for the CLG-SAM simulator"

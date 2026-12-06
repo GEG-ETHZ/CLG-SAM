@@ -1,12 +1,37 @@
 [project]
 name = "clg-sam"
-version = "0.1.0"
+version = "0.1.0"  # the one place for the version; the Rust engine crate has none
 description = "Transient wellbore hydraulic-thermal simulator for closed-loop (AGS) geothermal systems coupled to a Slender-Body-Theory rock model with a Rust computational engine"
-authors = [{name = "Serhat Kucuk"}]
+authors = [
+    {name = "Serhat Kucuk", email = "serhat.kucuk@eaps.ethz.ch"},
+    {name = "Geothermal Energy and Geofluids (GEG), ETH Zurich"},
+]
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
+keywords = [
+    "geothermal", "closed-loop geothermal", "advanced geothermal systems", "AGS", "wellbore",
+    "slender-body theory", "heat extraction", "thermal energy storage", "supercritical CO2",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Typing :: Typed",
+]
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",
@@ -18,9 +43,14 @@ dependencies = [
     "pandas>=2.3.3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/GEG-ETHZ/CLG-SAM"
+Documentation = "https://github.com/GEG-ETHZ/CLG-SAM/blob/main/docs/METHODOLOGY.md"
+Changelog = "https://github.com/GEG-ETHZ/CLG-SAM/blob/main/CHANGELOG.md"
+Issues = "https://github.com/GEG-ETHZ/CLG-SAM/issues"
+
 [project.scripts]
 clg-sam = "clg_sam.cli:main"
-clg-sam-benchmark = "clg_sam.main:main"
 
 [dependency-groups]   # e.g. uv add --group dev ruff
 dev = [
@@ -95,7 +125,7 @@ ignore = ["D205", "D400", "D415"]
 convention = "google"
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.10"  # the oldest Python that clg-sam supports
 files = ["src", "tests", "examples", "validation"]
 warn_unused_configs = true
 strict = true

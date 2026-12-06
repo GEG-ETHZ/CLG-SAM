@@ -18,7 +18,7 @@ Related documents:
 7. [Running simulations](#7-running-simulations)
 8. [Verification](#8-verification)
 9. [Benchmarking](#9-benchmarking)
-10. [Planned improvements and open questions](#10-planned-improvements-and-open-questions)
+10. [Planned improvements](#10-planned-improvements)
 11. [References](#11-references)
 
 ---
@@ -781,7 +781,7 @@ What remains is mostly CoolProp (about 0.11 s) and the Python Picard loop, see �
 
 ---
 
-## 10. Planned improvements and open questions
+## 10. Planned improvements
 
 Each improvement would be added as an option of an existing input key, so that the alternatives can be run side by side and compared.
 
@@ -801,10 +801,6 @@ Each improvement would be added as an option of an existing input key, so that t
 Each run uses one working fluid from t = 0. Should a case ever need to change the fluid between periods (e.g. charge with water, produce with sCO2), there are two options:
 - **Instantaneous refill:** at the start of the new period, the whole loop is filled with the new fluid at the current temperature profile and a new hydrostatic pressure; the rock and the solids keep their history. This is simple and adequate when the switch is rare compared with the fluid travel time (hours).
 - **Displacement front:** the new fluid enters at the injector and pushes the old one out. A front moves through the loop with the flow; every cell takes its properties from the fluid it holds, and the outlet delivers the old fluid until the front arrives, one travel time later. The water–CO2 mixing zone is two-phase and would be represented as a sharp front.
-
-**Open questions (FlexGeo), to be decided later**
-- Does the storage concept **reverse the flow direction** between storage and production (injecting into the producer to recover heat near it)? The flow direction is currently fixed by the network (injector → producer) within one run.
-- Will the operation come from a **fixed schedule** (operation file) or from an **optimiser that reacts to the simulated state** (step-by-step interface)? Both are available; the choice decides how the market-price coupling is built.
 
 ---
 

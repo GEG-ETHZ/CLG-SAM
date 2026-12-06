@@ -32,6 +32,19 @@ On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check t
 
 `.github/workflows/wheels.yml` builds the wheels that users install, for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), and runs the test suite against each installed wheel on its own platform. One wheel per platform serves Python 3.10 and later (abi3). The workflow runs when a pull request changes the engine or the build (`engines/`, `src/clg_sam/backends/`, `pyproject.toml`, `uv.lock`), after every merge into `main`, and on version tags. A change elsewhere that could behave differently on Windows or macOS (file paths, for example) is tested there before the merge with `gh workflow run wheels.yml --ref <branch>`. The wheels of a run are under its *Artifacts*.
 
+## Releasing
+
+A release is a version tag on `main`. The tag starts the Wheels workflow, which builds and tests every wheel and then uploads them with the sdist to [PyPI](https://pypi.org/project/clg-sam/). The upload uses trusted publishing: PyPI trusts this workflow, so no password or token is stored.
+
+1. In a pull request, set the new version in `pyproject.toml` (`version = "0.2.0"`), the one place for it, run `uv lock`, and add the changelog entry. Merge it.
+2. Optional rehearsal: `gh workflow run wheels.yml --ref main -f testpypi=true` uploads to [TestPyPI](https://test.pypi.org/project/clg-sam/). Try it in a fresh environment: `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ clg-sam`.
+3. Tag the merge commit and push the tag:
+   ```bash
+   git switch main && git pull
+   git tag v0.2.0 && git push origin v0.2.0
+   ```
+4. Follow the run under *Actions > Wheels*; the upload is its last job. A version can be uploaded once only, so the job stops if the tag does not match the version in `pyproject.toml`.
+
 ## Names and units
 
 - Ruff checks the naming rules (pep8-naming) with no exceptions.

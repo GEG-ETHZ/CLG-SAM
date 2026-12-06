@@ -475,12 +475,12 @@ mod python {
         crate::special::erfc(x)
     }
 
-    /// Engine metadata: name, version, worker threads.
+    /// Engine metadata: name, worker threads, erfc implementation. The version is the
+    /// version of clg-sam (`clg_sam.__version__`).
     #[pyfunction]
     fn engine_info(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
         let info = PyDict::new(py);
         info.set_item("name", "Rust")?;
-        info.set_item("version", env!("CARGO_PKG_VERSION"))?;
         info.set_item("threads", rayon::current_num_threads())?;
         info.set_item(
             "erfc",
