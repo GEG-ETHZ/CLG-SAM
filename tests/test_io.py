@@ -377,7 +377,7 @@ def test_loading_without_the_stored_engine_warns(tmp_path: Path, monkeypatch: py
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
-TEXT_SUFFIXES = {".py", ".rs", ".toml", ".yaml", ".yml", ".html", ".csv", ".json", ".txt"}
+TEXT_SUFFIXES = {".py", ".rs", ".toml", ".yaml", ".yml", ".html", ".csv", ".json", ".txt", ".cff"}
 
 
 def test_code_and_input_files_are_ascii() -> None:

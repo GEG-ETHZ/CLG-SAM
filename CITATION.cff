@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use CLG-SAM in your work, please cite it as below."
+type: software
+title: "CLG-SAM: Closed Loop Geothermal - Semi Analytical Model"
+abstract: >-
+  CLG-SAM simulates closed-loop geothermal wells (Advanced Geothermal Systems, AGS) over months
+  to decades: heat production and seasonal thermal storage, with water or supercritical CO2. It
+  models the wellbore as a 1D transient hydraulic-thermal network and couples it to a
+  semi-analytical Slender-Body-Theory (SBT) rock model, computed in a Rust engine.
+authors:
+  - family-names: Kucuk
+    given-names: Serhat
+    email: serhat.kucuk@eaps.ethz.ch
+    affiliation: "Geothermal Energy and Geofluids (GEG), ETH Zurich"
+repository-code: "https://github.com/GEG-ETHZ/CLG-SAM"
+license: Apache-2.0
+keywords:
+  - geothermal
+  - closed-loop geothermal
+  - advanced geothermal systems
+  - wellbore
+  - slender-body theory
+  - thermal energy storage
