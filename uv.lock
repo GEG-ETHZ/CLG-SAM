@@ -19,6 +19,7 @@ resolution-markers = [
 
 [[package]]
 name = "clg-sam"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "coolprop" },

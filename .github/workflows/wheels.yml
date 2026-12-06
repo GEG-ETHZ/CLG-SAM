@@ -138,7 +138,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      # A version can be uploaded once only, so the tag must match the version in Cargo.toml.
+      # A version can be uploaded once only, so the tag must match the version in pyproject.toml.
       - name: Check that the tag matches the package version
         run: |
           ls dist

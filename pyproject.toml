@@ -1,6 +1,6 @@
 [project]
 name = "clg-sam"
-dynamic = ["version"]  # from engines/rust_engine/Cargo.toml, the one place for the version
+version = "0.1.0"  # the one place for the version; the Rust engine crate has none
 description = "Transient wellbore hydraulic-thermal simulator for closed-loop (AGS) geothermal systems coupled to a Slender-Body-Theory rock model with a Rust computational engine"
 authors = [
     {name = "Serhat Kucuk", email = "serhat.kucuk@eaps.ethz.ch"},

@@ -36,14 +36,14 @@ On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check t
 
 A release is a version tag on `main`. The tag starts the Wheels workflow, which builds and tests every wheel and then uploads them with the sdist to [PyPI](https://pypi.org/project/clg-sam/). The upload uses trusted publishing: PyPI trusts this workflow, so no password or token is stored.
 
-1. In a pull request, set the new version in `engines/rust_engine/Cargo.toml`, the one place for it, update `Cargo.lock` with `cargo update --workspace --manifest-path engines/rust_engine/Cargo.toml`, and add the changelog entry. Merge it.
+1. In a pull request, set the new version in `pyproject.toml` (`version = "0.2.0"`), the one place for it, run `uv lock`, and add the changelog entry. Merge it.
 2. Optional rehearsal: `gh workflow run wheels.yml --ref main -f testpypi=true` uploads to [TestPyPI](https://test.pypi.org/project/clg-sam/). Try it in a fresh environment: `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ clg-sam`.
 3. Tag the merge commit and push the tag:
    ```bash
    git switch main && git pull
    git tag v0.2.0 && git push origin v0.2.0
    ```
-4. Follow the run under *Actions > Wheels*; the upload is its last job. A version can be uploaded once only, so the job stops if the tag does not match the version in `Cargo.toml`.
+4. Follow the run under *Actions > Wheels*; the upload is its last job. A version can be uploaded once only, so the job stops if the tag does not match the version in `pyproject.toml`.
 
 ## Names and units
 

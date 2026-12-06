@@ -25,8 +25,9 @@ the entries of every pull request merged before it.
 
 ### Changed
 
-- The version is set in one place, `engines/rust_engine/Cargo.toml`; the package reads it from
-  there (`clg_sam.__version__`).
+- The version is set in one place, `pyproject.toml`; `clg_sam.__version__` reads it from the
+  installed package. The Rust engine has no version of its own: `engine_info()` no longer
+  reports one.
 - README: installing with `pip install clg-sam` and a quick start that needs no clone; every
   link and image is a full URL, so that the PyPI page shows them.
 - mypy checks the code against Python 3.10, the oldest supported version.
