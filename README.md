@@ -16,7 +16,7 @@ CLG-SAM is developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
 
 *One of the example cases: a U-loop with four laterals at 4 km depth (`examples/uloop_circulation_10yr.yaml`), drawn by CLG-SAM. Top: plan and side views with the cross-sections of the wells. Bottom: the fluid temperature along the loop in the interactive 3D viewer (dark: cold, bright: hot).*
 
-> **Status:** early release (0.x). Input keys, result fields and output files can still change between versions; [CHANGELOG.md](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/CHANGELOG.md) lists every change.
+> **Status:** early release (0.x). Input keys, result fields and output files can still change between versions; the [releases](https://github.com/GEG-ETHZ/CLG-SAM/releases) list what changed in each.
 
 ## Features
 
@@ -138,7 +138,7 @@ On NREL SBT's own examples with matching closures, the outlet temperature after 
 | [docs/VALIDATION_AND_BENCHMARK.md](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/docs/VALIDATION_AND_BENCHMARK.md) | How the results compare with NREL SBT and how fast the engines are. |
 | [docs/ENGINE_SPEC.md](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/docs/ENGINE_SPEC.md) | The exact algorithm of the Rust and NumPy engines. |
 | [CONTRIBUTING.md](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/CONTRIBUTING.md) | How to change the code: setup, checks, branches, source layout. |
-| [CHANGELOG.md](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/CHANGELOG.md) | What changed. |
+| [Releases](https://github.com/GEG-ETHZ/CLG-SAM/releases) | What changed, from the merged pull requests' titles. |
 
 ## Limitations
 

@@ -46,7 +46,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/GEG-ETHZ/CLG-SAM"
 Documentation = "https://github.com/GEG-ETHZ/CLG-SAM/blob/main/docs/METHODOLOGY.md"
-Changelog = "https://github.com/GEG-ETHZ/CLG-SAM/blob/main/CHANGELOG.md"
+"Release notes" = "https://github.com/GEG-ETHZ/CLG-SAM/releases"
 Issues = "https://github.com/GEG-ETHZ/CLG-SAM/issues"
 
 [project.scripts]

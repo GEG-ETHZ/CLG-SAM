@@ -36,7 +36,7 @@ On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check t
 
 A release is a version tag on `main`. The tag starts the Wheels workflow, which builds and tests every wheel and then uploads them with the sdist to [PyPI](https://pypi.org/project/clg-sam/). The upload uses trusted publishing: PyPI trusts this workflow, so no password or token is stored.
 
-1. In a pull request, set the new version in `pyproject.toml` (`version = "0.2.0"`), the one place for it, run `uv lock`, and add the changelog entry. Merge it.
+1. In a pull request, set the new version in `pyproject.toml` (`version = "0.2.0"`), the one place for it, and run `uv lock`. Merge it.
 2. Optional rehearsal: `gh workflow run wheels.yml --ref main -f testpypi=true` uploads to [TestPyPI](https://test.pypi.org/project/clg-sam/). Try it in a fresh environment: `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ clg-sam`.
 3. Tag the merge commit and push the tag:
    ```bash
@@ -44,6 +44,7 @@ A release is a version tag on `main`. The tag starts the Wheels workflow, which 
    git tag v0.2.0 && git push origin v0.2.0
    ```
 4. Follow the run under *Actions > Wheels*; the upload is its last job. A version can be uploaded once only, so the job stops if the tag does not match the version in `pyproject.toml`.
+5. Create the GitHub release from the tag; its notes list the merged pull requests' titles: `gh release create v0.2.0 --verify-tag --generate-notes`.
 
 ## Names and units
 
@@ -55,14 +56,14 @@ A release is a version tag on `main`. The tag starts the Wheels workflow, which 
 - Every text file is opened with an explicit encoding: `encoding="utf-8"`, or `"utf-8-sig"` for files people write themselves (input files and their CSV files, which Windows editors may start with a byte-order mark). Without it, Windows reads and writes its own code page. CI fails a test that opens a text file without an encoding.
 - Input keys are descriptive and carry the unit the file expects: `time_step_hours`, `inlet_temperature_C`, `measured_depth_m`.
 - Output-file keys (CSV columns, HDF5 datasets, JSON keys) are the descriptive name plus a short unit: `outlet_temperature_C`, `rock_heat_flow_W`, `inlet_pressure_bar`.
-- Result fields, input keys and output-file keys are the user interface. Renaming one is a breaking change and needs a changelog entry.
+- Result fields, input keys and output-file keys are the user interface. Renaming one is a breaking change; the pull request's title says so.
 
 ## Branches and pull requests
 
 1. Start every change on a new branch from `main`, named `<type>/<description>`, e.g. `feat/heat-pump-coupling` or `fix/annulus-friction`.
 2. Write commit messages in the Conventional Commits format, e.g. `fix(rock): correct the image-source sign`.
 3. Push the branch and open a pull request into `main`. One colleague reviews it.
-4. Add an entry to [CHANGELOG.md](CHANGELOG.md) under `[In Development]`.
+4. Give the pull request a title that says what changed for users: the GitHub release lists what changed, from the merged pull requests' titles.
 5. Merge with **Squash and merge**. GitHub then deletes the branch.
 
 ## Documentation
