@@ -304,20 +304,27 @@ output:
   figures: "none"                           # "none" (draw later: clg-sam plot <case>.h5),
                                             # "key" (wellhead, energy, well_profiles, profiles,
                                             # one rock section), "all", or a list of:
-                                            # "schematic", "wellbore_build", "3d", "wellhead",
-                                            # "energy", "well_profiles", "profiles", "space_time",
+                                            # "schematic" (with the rock temperature at the
+                                            # end), "wellbore_build", "3d", "wellhead",
+                                            # "energy", "well_profiles", "profiles",
                                             # "sections",
                                             # "engine_agreement", "runtime"
   figure_format: "png"                      # "png", "pdf" or "svg"
   report: false                             # write report.md (all figures and key numbers)
   html_viewer: false                        # interactive 3D viewer.html (optional extra; loads
                                             # plotly.js from the internet)
+  times: "auto"                             # when the profile and section figures are drawn:
+                                            # "auto": 1 day, 1 month, 6 months, 1 year and 10
+                                            # years, as far as the run goes, and its end;
+                                            # "period_ends"; "end"; a list of times, as days or
+                                            # with a unit (hour, day, week, month, year), e.g.
+                                            # [5, "6 months", "2 years"]; or a .csv file with
+                                            # one time per row, e.g. "times.csv"
 
   sections:                                 # rock-temperature sections (stored in the .h5;
                                             # figure "sections")
     auto: true                              # automatic planes around every well, sized by the
                                             # thermal diffusion length 2 sqrt(alpha t)
-    times: "period_ends"                    # "period_ends", "end", or a list of days, e.g. [5.0, 21.0]
     resolution: 121                         # grid points along each side of a cross-section
 
     #  Additional sections (optional, any number):

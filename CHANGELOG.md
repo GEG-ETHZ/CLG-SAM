@@ -10,6 +10,47 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #8 — 2026-12-21: Clearer figures
+
+[Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/8).
+
+### Added
+
+- `output.times` sets when the profile and section figures are drawn: by default 1 day,
+  1 month, 6 months, 1 year and 10 years (as far as the run goes) and the end of the run; or
+  the period ends, the end, a list of times in days or with a unit ("6 months"), or a CSV file
+  of times. The results file keeps them, so `clg-sam plot` draws the same times;
+  `viz.snapshot_times` lists them.
+- The schematic comes with a second figure, `<nn>_schematic_end`: the change of the rock
+  temperature around the wells at the end of the run (`viz.plot_rock_temperature`). The figures
+  after it move up one number.
+
+### Changed
+
+- `output.sections.times` moved to `output.times`.
+
+- Figures: one look for all of them (larger text, left-aligned titles, lighter frames), time
+  axes in hours, days or years to suit the run, energy in GWh when large, and readable times
+  such as "10 years" instead of "3652.50 d".
+- Labels name the engine (or case) only when a figure shows several: a normal run no longer
+  shows "(Rust)" in every label.
+- The schematic draws each wellbore build-up from above, to scale, with a table of the layers
+  (radii, thickness, conductivity), the flow direction in each coaxial channel and the borehole
+  diameter. The side view shows depth downwards over the undisturbed rock temperature, and the
+  laterals are named on the plan view.
+- The well-profile and along-hole figures have one legend for the times at the top, which also
+  says which line style is which, e.g. "(dotted line) rock wall". The along-hole profiles mark
+  the injector, laterals and producer.
+- The wellhead figure shows the mass flow instead of the solver iterations (still in the
+  results file under `solver/iterations`), and the flow share of each lateral in %.
+- The energy figure shows one bar per year when the run is a single period longer than two
+  years.
+
+### Removed
+
+- The space-time figure (`space_time`, `viz.plot_space_time`): it was hard to read, and the
+  profile, wellhead and section figures show the same results.
+
 ## PR #6 — 2026-12-06: Releases on PyPI
 
 [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/6).

@@ -10,7 +10,7 @@
 
 CLG-SAM is developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
 
-![A U-loop with four laterals at 4 km depth: plan view, side view and the cross-sections of the vertical wells and the laterals](https://raw.githubusercontent.com/GEG-ETHZ/CLG-SAM/main/docs/images/uloop_scheme.png)
+![A U-loop with four laterals at 4 km depth: plan view, side view over the undisturbed rock temperature, and the build-up of the vertical wells and the laterals seen from above](https://raw.githubusercontent.com/GEG-ETHZ/CLG-SAM/main/docs/images/uloop_scheme.png)
 
 <p align="center"><img src="https://raw.githubusercontent.com/GEG-ETHZ/CLG-SAM/main/docs/images/uloop_viewer_3d.png" alt="The same U-loop in the interactive 3D viewer, coloured by fluid temperature" width="320"></p>
 

@@ -41,7 +41,7 @@ def full_report(  # noqa: C901
     formats: Sequence[str] = (),
     sections: Sequence[Section] | str = "auto",
     extra_sections: Sequence[Section] = (),
-    section_times: str | Sequence[float] = "period_ends",
+    times: str | Sequence[float | str] = "auto",
     section_resolution: int = 121,
     figure_format: str = "png",
     viewer: bool = False,
@@ -63,7 +63,9 @@ def full_report(  # noqa: C901
     the master file.
     ``formats`` (extra csv, json, yaml exports), ``sections`` ("auto", or a list of
     :class:`Section`), ``extra_sections`` (added to the automatic ones),
-    ``section_times`` ("period_ends", "end" or a list of days), ``viewer`` (HTML).
+    ``times``: when the profile and section figures are drawn and the sections stored ("auto",
+    "period_ends", "end" or a list of times, see :func:`clg_sam.viz.snapshot_times`),
+    ``viewer`` (HTML).
     ``case``: the :class:`~clg_sam.io.Case`, stored in the master file's ``/input``.
     ``write_data=False`` only draws (e.g. for results loaded from a master file).
     Returns the path of ``report.md`` (or of the master file if ``report=False``).
@@ -95,6 +97,13 @@ def full_report(  # noqa: C901
 
     log(f"post-processing '{res.network.topology}' -> {out}")
     fig("schematic", "Schematic: plan and side view", plots.plot_schematic, res)
+    fig(
+        "schematic",
+        "Rock temperature around the wells at the end",
+        plots.plot_rock_temperature,
+        res,
+        stem="schematic_end",
+    )
     fig("wellbore_build", "Radial build-up of the wellbore", plots.plot_wellbore_build, res)
     fig("3d", "3D view, fluid temperature at the end", plots.plot_3d, res, stem="3d_fluid")
     fig(
@@ -102,15 +111,14 @@ def full_report(  # noqa: C901
     )
     fig("wellhead", "Wellhead conditions (all engines overlaid)", plots.plot_wellhead, results_by_engine)
     fig("energy", "Energy exchanged with the rock per period", plots.plot_energy, res)
-    fig("well_profiles", "Pressure and temperature of the wells and laterals", plots.plot_well_profiles, res)
     fig(
-        "profiles",
-        "Along-hole profiles",
-        plots.plot_profiles,
+        "well_profiles",
+        "Pressure and temperature of the wells and laterals",
+        plots.plot_well_profiles,
         res,
-        steps=plots.section_steps(res, "period_ends", max_times=6),
+        times=times,
     )
-    fig("space_time", "Space-time maps along the hole", plots.plot_space_time, res)
+    fig("profiles", "Along-hole profiles", plots.plot_profiles, res, times=times)
 
     sec_data: list[tuple[Section, list[int], list[FloatArray]]] = []
     if isinstance(sections, str) and sections != "auto":
@@ -128,7 +136,7 @@ def full_report(  # noqa: C901
     if not write_data:
         secs = [s for s in secs if id(s) in drawn]
     if secs:
-        steps = plots.section_steps(res, section_times)
+        steps = plots.section_steps(res, times)
         for sec in secs:
             section_start_time = time.perf_counter()
             fields = plots.section_fields(res, sec, steps)
@@ -140,7 +148,7 @@ def full_report(  # noqa: C901
                     plots.plot_section,
                     res,
                     sec,
-                    steps=steps,
+                    times=times,
                     fields=fields,
                     stem=f"section_{sec.name}",
                 )
