@@ -254,6 +254,8 @@ $$T(x, t) = T_0(z) - \sum_k \sum_j \left(q_j^{k} - q_j^{k-1}\right) F_j(x, t - t
 
 It is used for section plots, 3D views and ParaView files. It needs only the geometry and the saved heat-flow history, so it can be evaluated after a run, from the saved results file, at any point and any saved time. NREL's script does not compute the rock field.
 
+Heat spreads by diffusion: the change in heat extraction that started at $t_k$ has reached a distance of a few diffusion lengths $2\sqrt{\alpha (t - t_k)}$ and nothing beyond. Every term of the sum carries $\operatorname{erfc}(\rho \beta_k)$, $\beta_k = 1/(2\sqrt{\alpha (t - t_k)})$, and $\operatorname{erfc}(6) = 2.2 \times 10^{-17}$. A term with $\rho \beta_k \ge 6$ is therefore taken as zero and not evaluated; it lies below the round-off of the sum, so the field is the same to the last digits. The rule depends only on the distance and the age, so it holds for any rock properties, geometry or time step. It matters most without pulse merging, where the many recent short blocks have reached only the rock next to the wells: in a typical case about 80 % of the terms are skipped.
+
 ### 3.10 Rock model: summary of the comparison with NREL
 
 | aspect | CLG-SAM | NREL SBT (v1 and v2) |
@@ -560,7 +562,7 @@ The energy balance of the whole run is checked and reported: heat from the rock 
 | step-response tables (self + neighbour pairs) | **Rust** (parallel) | once per run: (elements + pairs) × grid points |
 | history term: interpolation of the block history and dot products | **Rust** (parallel) | per step: elements × blocks + (elements + pairs) × grid points |
 | pulse merging | **Rust** | per step: blocks |
-| 3D rock field (sections, views, ParaView) | **Rust** (parallel over points) | per evaluation: points × elements × blocks |
+| 3D rock field (sections, views, ParaView) | **Rust** (parallel over points) | per evaluation: points × elements × blocks, without the terms that have not reached the point |
 | wellbore assembly and sparse LU solve | **Rust** (faer) | per iteration |
 | closures (friction, Nusselt numbers), pressure march, flow split | NumPy (`fluid_dynamics.py`) | per iteration: cells |
 | fluid properties | CoolProp (C++), called from Python | per iteration: nodes |
@@ -847,3 +849,4 @@ Each run uses one working fluid from t = 0. Should a case ever need to change th
 - Golub, G.H., Welsch, J.H. (1969). Calculation of Gauss quadrature rules. *Math. Comp.* 23(106): 221–230.
 - Golub, G.H., Van Loan, C.F. (2013). *Matrix Computations*, 4th ed. Johns Hopkins University Press.
 - faer: a Rust linear-algebra library (sparse LU used for the wellbore system), https://github.com/sarah-quinones/faer-rs, MIT licence.
+- libm: a pure-Rust port of the FreeBSD/fdlibm math library (erfc in the Rust engine), https://github.com/rust-lang/compiler-builtins/tree/main/libm, MIT licence.

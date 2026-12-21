@@ -18,6 +18,9 @@ from scipy.special import erfc
 
 from .base import KernelOptions, ResponseTables, SBTBackend, SegmentArrays, interpolation_weights
 
+NEGLIGIBLE_ERFC_ARGUMENT = 6.0
+"""erfc(6) = 2.15e-17: a term erfc(x) with x at or above this is zero (3D field, finite-length correction)."""
+
 
 def gauss_legendre(n_points: int) -> tuple[np.ndarray, np.ndarray]:
     """Gauss-Legendre rule on [-1, 1] by the Golub-Welsch method.
@@ -115,9 +118,9 @@ def finite_length_correction(
     gauss_nodes, gauss_weights = gauss_rule
     for index, time in enumerate(times):
         lower_limit = length / (4 * math.sqrt(diffusivity * time))
-        if lower_limit >= 6.0:
+        if lower_limit >= NEGLIGIBLE_ERFC_ARGUMENT:
             continue
-        log_lower, log_upper = math.log(lower_limit), math.log(6.0)
+        log_lower, log_upper = math.log(lower_limit), math.log(NEGLIGIBLE_ERFC_ARGUMENT)
         n_panels = max(math.ceil(log_upper - log_lower), 1)
         panel_width = (log_upper - log_lower) / n_panels
         panel_starts = log_lower + np.arange(n_panels)[:, None] * panel_width
@@ -171,6 +174,23 @@ def _step_response(
 ) -> NDArray[np.float64]:
     inverse_diffusion_length = np.atleast_1d(inverse_diffusion_length)
     out: NDArray[np.float64] = erfc(np.outer(inverse_diffusion_length, distances)) @ coefficients
+    return out
+
+
+def _step_response_skipping_negligible(
+    distances: NDArray[np.float64],
+    coefficients: NDArray[np.float64],
+    inverse_diffusion_lengths: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Step responses like :func:`_step_response`, with every term whose argument
+    ``distance * beta`` reaches ``NEGLIGIBLE_ERFC_ARGUMENT`` taken as zero (3D field only).
+    """
+    arguments = np.outer(inverse_diffusion_lengths, distances)
+    # boolean indexing: SciPy's erfc(..., where=...) returned wrong values (SciPy 1.17)
+    complementary_error = np.zeros_like(arguments)
+    relevant = arguments < NEGLIGIBLE_ERFC_ARGUMENT
+    complementary_error[relevant] = erfc(arguments[relevant])
+    out: NDArray[np.float64] = complementary_error @ coefficients
     return out
 
 
@@ -362,7 +382,9 @@ class NumpyBackend(SBTBackend):
         block_start_times = np.asarray(block_start_times, dtype=float)
         gauss_rule = gauss_legendre(options.gauss_points)
         cutoff_distance = (
-            6.0 * 2.0 * math.sqrt(diffusivity * (evaluation_time - block_start_times[0]))
+            NEGLIGIBLE_ERFC_ARGUMENT
+            * 2.0
+            * math.sqrt(diffusivity * (evaluation_time - float(block_start_times.min())))
             if block_start_times.size
             else 0.0
         )
@@ -401,7 +423,9 @@ class NumpyBackend(SBTBackend):
                 if np.any(nonzero):
                     temperature_change -= float(
                         heat_flux_steps[j, nonzero]
-                        @ _step_response(distances, coefficients, inverse_diffusion_lengths[nonzero])
+                        @ _step_response_skipping_negligible(
+                            distances, coefficients, inverse_diffusion_lengths[nonzero]
+                        )
                     )
             out[point_index] = temperature_change
         return out

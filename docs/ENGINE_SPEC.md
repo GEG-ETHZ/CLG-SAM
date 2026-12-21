@@ -13,6 +13,8 @@ The Rust engine (`engines/rust_engine`) and the NumPy reference (`src/clg_sam/ba
 | `α`, `k` | rock diffusivity and conductivity | m²/s, W/m/K |
 | `β(t)` | `1 / (2 √(α t))` | 1/m |
 
+`erfc` is SciPy's `scipy.special.erfc` in the NumPy reference and the pure-Rust `erfc` of the [`libm`](https://crates.io/crates/libm) crate (a port of the FreeBSD/fdlibm code, about 1 ulp) in the Rust engine. The Rust engine does not call the C library of the operating system for `erfc`, so `erfc` gives the same values on Linux, macOS and Windows. Other math functions (`ln`, `exp`, `powf`) and the sparse solver still come from the platform or vary by CPU, so results can still differ between platforms in the last digits. `engine_info()["erfc"]` reports `"libm-crate"`.
+
 ## Green's functions
 
 **Self response** (Beckers et al. 2015, Eq. 2.14). It is the infinite cylindrical surface source plus the finite-length correction (two semi-infinite line sources removed):
@@ -100,7 +102,9 @@ The temperature change at arbitrary points at time `t` is a direct space–time 
 
 - The source quadrature is the same as above, with radial regularisation `r_j`.
 - The image term is optional.
-- A source element is skipped when its distance from the point exceeds `12 √(α (t − block_start_times[0]))`, where `erfc` is below about 2e-17.
+- Negligible terms are skipped. With `β_k = 1 / (2 √(α (t − t_start[k])))`, a term `c_q erfc(r_q β_k)` with `r_q β_k ≥ 6` (`NEGLIGIBLE_ERFC_ARGUMENT`; `erfc(6) = 2.15e-17`) is taken as zero and `erfc` is not evaluated. Both engines apply the same rule, so they agree to round-off; against the plain sum each skipped term is below `2.2e-17 |c_q Δq|`.
+  - A source element whose distance from the point exceeds `12 √(α (t − min_k t_start[k]))` (the oldest block) is skipped whole.
+  - The blocks are in time order, so `β_k` grows with `k`. Once `min_q r_q · β_k ≥ 6` for a source, every later block is negligible too, and the Rust engine stops the loop over blocks for that source (the result is the same as skipping term by term).
 - With merging enabled, the stored per-step history is merged with the same rule before the evaluation.
 
 The loops are parallel over points, with rayon work stealing.

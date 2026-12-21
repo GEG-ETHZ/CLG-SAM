@@ -384,6 +384,91 @@ def test_field_matches_wall_temperature_on_borehole(name: str) -> None:
     assert field_drop == pytest.approx(wall_drop, rel=3e-3)
 
 
+def _field_without_skipping(
+    points: NDArray[np.float64],
+    segments: SegmentArrays,
+    block_start_times: NDArray[np.float64],
+    heat_flux: NDArray[np.float64],
+    evaluation_time: float,
+    options: KernelOptions,
+) -> tuple[NDArray[np.float64], float]:
+    """Plain superposition over every source, block and quadrature point (no term skipped).
+
+    Returns the temperature change and the share of the terms with erfc argument >= 6.
+    """
+    from clg_sam.backends.numpy_backend import _mirror, gauss_legendre, line_quadrature
+
+    gauss_rule = gauss_legendre(options.gauss_points)
+    inverse_diffusion_lengths = 1.0 / (2 * np.sqrt(DIFFUSIVITY * (evaluation_time - block_start_times)))
+    heat_flux_steps = np.diff(heat_flux, axis=1, prepend=0.0)
+    temperature_change = np.zeros(len(points))
+    n_terms = n_negligible_terms = 0
+    for point_index, point in enumerate(points):
+        for j in range(segments.n_segments):
+            distances, coefficients = line_quadrature(
+                point,
+                segments.start[j],
+                segments.end[j],
+                segments.radius[j],
+                1.0,
+                CONDUCTIVITY,
+                gauss_rule,
+                options,
+            )
+            mirror_distances, mirror_coefficients = line_quadrature(
+                point,
+                _mirror(segments.start[j]),
+                _mirror(segments.end[j]),
+                segments.radius[j],
+                options.image_sign,
+                CONDUCTIVITY,
+                gauss_rule,
+                options,
+            )
+            arguments = np.outer(inverse_diffusion_lengths, np.concatenate([distances, mirror_distances]))
+            step_responses = erfc(arguments) @ np.concatenate([coefficients, mirror_coefficients])
+            temperature_change[point_index] -= heat_flux_steps[j] @ step_responses
+            n_terms += arguments.size
+            n_negligible_terms += int(np.count_nonzero(arguments >= 6.0))
+    return temperature_change, n_negligible_terms / n_terms
+
+
+@pytest.mark.parametrize("blocks_in_time_order", [True, False])
+@pytest.mark.parametrize("name", ENGINES)
+def test_field_skipping_negligible_terms_matches_plain_sum(
+    name: str, blocks_in_time_order: bool, branched: SegmentArrays
+) -> None:
+    """Skipping the terms with erfc argument >= 6 leaves the field unchanged to round-off.
+
+    Unmerged hourly blocks after a long first block, as with merge_pulses off: the recent
+    short blocks have not reached most sources yet, so most terms are skipped. Shuffled
+    blocks (the oldest block not first) check the whole-source cutoff at the oldest start
+    and that the early stop over blocks is not taken out of time order.
+    """
+    backend = get_backend(name)
+    options = KernelOptions(screening_tolerance=0.0)
+    rng = np.random.default_rng(11)
+    block_start_times = np.concatenate([[0.0], 20 * 86400.0 + 3600.0 * np.arange(120)])
+    heat_flux = rng.normal(30, 40, (branched.n_segments, block_start_times.size))
+    if not blocks_in_time_order:
+        order = rng.permutation(block_start_times.size)
+        order = np.concatenate([order[order != 0][:60], [0], order[order != 0][60:]])
+        block_start_times, heat_flux = block_start_times[order], heat_flux[:, order]
+    along_laterals = rng.uniform(0, 1200, 12)
+    lateral_offset = (25 * np.sin(np.pi * along_laterals / 1200) + 3) * rng.choice([-1, 1], 12)
+    points = np.c_[along_laterals, lateral_offset + rng.uniform(-8, 8, 12), rng.uniform(-1508, -1492, 12)]
+    evaluation_time = float(block_start_times.max() + 3600.0)
+    reference, negligible_share = _field_without_skipping(
+        points, branched, block_start_times, heat_flux, evaluation_time, options
+    )
+    assert negligible_share > 0.5
+    field = backend.rock_temperature_change(
+        points, branched, DIFFUSIVITY, CONDUCTIVITY, block_start_times, heat_flux, evaluation_time, options
+    )
+    assert np.max(np.abs(reference)) > 0.1  # points the rock has felt
+    np.testing.assert_allclose(field, reference, rtol=1e-12, atol=1e-13)
+
+
 @pytest.mark.parametrize("n", [1, 2, 3, 6, 8, 12, 20])
 def test_golub_welsch_rule_matches_numpy_leggauss(n: int) -> None:
     """Golub-Welsch Gauss-Legendre rule (shared by all engines) vs NumPy's independent implementation."""

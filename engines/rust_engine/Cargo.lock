@@ -51,6 +51,7 @@ name = "clg_sam_rust_engine"
 version = "0.0.0"
 dependencies = [
  "faer",
+ "libm",
  "numpy",
  "pyo3",
  "rayon",
