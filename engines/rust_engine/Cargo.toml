@@ -14,14 +14,13 @@ crate-type = ["cdylib", "rlib"]
 default = ["python"]
 # Python bindings (PyO3 + rust-numpy). Disable for `cargo test` without a Python toolchain.
 python = ["dep:pyo3", "dep:numpy"]
-# Use the pure-Rust erfc (series + continued fraction) instead of the platform libm erfc.
-pure-erfc = []
 
 [dependencies]
 pyo3 = { version = "0.23", features = ["extension-module", "abi3-py310"], optional = true }
 numpy = { version = "0.23", optional = true }
 rayon = "1.10"
 faer = { version = "0.24", default-features = false, features = ["std", "linalg", "sparse", "sparse-linalg"] }
+libm = "0.2.16"
 
 [profile.release]
 opt-level = 3

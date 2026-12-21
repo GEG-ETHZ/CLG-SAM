@@ -1,79 +1,21 @@
 //! Special functions and quadrature rules shared by the Green's function kernels.
 //!
-//! * `erfc`: complementary error function. By default this is the platform C
-//!   math library implementation (glibc / macOS libm / UCRT), accurate to
-//!   ~1 ulp. The feature `pure-erfc` switches to a dependency-free
-//!   series/continued-fraction version.
+//! * `erfc`: complementary error function from the `libm` crate (a pure-Rust port of
+//!   the FreeBSD/fdlibm implementation, accurate to about 1 ulp). The same code runs
+//!   on every platform, so erfc does not depend on the C library of the operating
+//!   system.
+//! * `NEGLIGIBLE_ERFC_ARGUMENT`: above it erfc is below 2.2e-17 and treated as zero.
 //! * `GaussLegendre`: n-point rule on [-1, 1] by the Golub-Welsch eigenvalue
 //!   method (identical algorithm in the NumPy reference).
 
-#[cfg(not(feature = "pure-erfc"))]
-mod sys {
-    extern "C" {
-        pub fn erfc(x: f64) -> f64;
-    }
-}
+/// erfc(6) = 2.15e-17: a term erfc(x) with x at or above this value is treated as zero
+/// (3D rock-temperature field, finite-length correction).
+pub const NEGLIGIBLE_ERFC_ARGUMENT: f64 = 6.0;
 
 /// Complementary error function erfc(x) = 1 - erf(x).
 #[inline(always)]
-#[cfg(not(feature = "pure-erfc"))]
 pub fn erfc(x: f64) -> f64 {
-    // SAFETY: `erfc` from the C math library is a pure function of its
-    // argument with no preconditions, global state or aliasing.
-    unsafe { sys::erfc(x) }
-}
-
-#[inline(always)]
-#[cfg(feature = "pure-erfc")]
-pub fn erfc(x: f64) -> f64 {
-    erfc_pure(x)
-}
-
-/// Pure-Rust erfc: positive-term series for |x| < 2, Lentz continued
-/// fraction otherwise. Relative accuracy ~1e-12 over the range used here.
-pub fn erfc_pure(x: f64) -> f64 {
-    if x < 0.0 {
-        return 2.0 - erfc_pure(-x);
-    }
-    const FRAC_2_SQRT_PI: f64 = std::f64::consts::FRAC_2_SQRT_PI;
-    if x < 2.0 {
-        // erf(x) = 2/sqrt(pi) e^{-x^2} sum_n 2^n x^{2n+1} / (1*3*...*(2n+1))
-        let x_squared = x * x;
-        let mut term = x;
-        let mut sum = x;
-        let mut term_index = 0.0;
-        while term > 1e-17 * sum {
-            term_index += 1.0;
-            term *= 2.0 * x_squared / (2.0 * term_index + 1.0);
-            sum += term;
-        }
-        1.0 - FRAC_2_SQRT_PI * (-x_squared).exp() * sum
-    } else {
-        // erfc(x) = e^{-x^2}/sqrt(pi) * 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + ...))))
-        // modified Lentz algorithm: value = continued fraction, c and d its running ratios
-        let tiny = 1e-300;
-        let mut value = x;
-        let mut lentz_c = x;
-        let mut lentz_d = 0.0;
-        for k in 1..500 {
-            let partial_numerator = 0.5 * k as f64;
-            lentz_d = x + partial_numerator * lentz_d;
-            if lentz_d.abs() < tiny {
-                lentz_d = tiny;
-            }
-            lentz_c = x + partial_numerator / lentz_c;
-            if lentz_c.abs() < tiny {
-                lentz_c = tiny;
-            }
-            lentz_d = 1.0 / lentz_d;
-            let correction = lentz_c * lentz_d;
-            value *= correction;
-            if (correction - 1.0).abs() < 1e-16 {
-                break;
-            }
-        }
-        (-x * x).exp() / (std::f64::consts::PI.sqrt() * value)
-    }
+    libm::erfc(x)
 }
 
 /// Gauss-Legendre nodes and weights on [-1, 1] by the Golub-Welsch method.
@@ -169,17 +111,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn erfc_pure_matches_libm() {
-        let mut x = -3.0;
-        while x < 12.0 {
-            let libm_value = erfc(x);
-            let pure_value = erfc_pure(x);
-            let relative_error = ((libm_value - pure_value) / libm_value.max(1e-300)).abs();
+    #[allow(clippy::excessive_precision)] // reference values as tabulated, all digits kept
+    fn erfc_matches_tabulated_values() {
+        // erfc to 17 significant digits (mpmath, 50-digit precision)
+        let table = [
+            (-1.0, 1.8427007929497149),
+            (0.0, 1.0),
+            (0.5, 0.47950012218695346),
+            (1.0, 0.15729920705028513),
+            (2.0, 0.0046777349810472658),
+            (3.0, 2.2090496998585441e-5),
+            (6.0, 2.1519736712498913e-17),
+            (10.0, 2.0884875837625448e-45),
+        ];
+        for (x, expected) in table {
+            let relative_error = ((erfc(x) - expected) / expected).abs();
             assert!(
-                relative_error < 1e-12,
-                "x={x} libm={libm_value} pure={pure_value} rel={relative_error}"
+                relative_error < 1e-15,
+                "x={x} erfc={} expected={expected}",
+                erfc(x)
             );
-            x += 0.0137;
         }
     }
 

@@ -38,7 +38,7 @@
 //! The self table may hold the cylinder source (default) or the infinite
 //! line source E1(1 / (4 Fo)) / (4 pi): both enter as g(Fo) / k.
 
-use crate::special::{erfc, GaussLegendre};
+use crate::special::{erfc, GaussLegendre, NEGLIGIBLE_ERFC_ARGUMENT};
 use rayon::prelude::*;
 
 pub const PI: f64 = std::f64::consts::PI;
@@ -190,13 +190,12 @@ impl<'a> CylinderTable<'a> {
 #[inline]
 pub fn finite_length_correction(length: f64, rock: Rock, time: f64, gauss: &GaussLegendre) -> f64 {
     let lower_limit = length / (4.0 * (rock.diffusivity * time).sqrt());
-    const UPPER_LIMIT: f64 = 6.0; // erfc(6) ~ 2e-17
-    if lower_limit >= UPPER_LIMIT {
+    if lower_limit >= NEGLIGIBLE_ERFC_ARGUMENT {
         return 0.0;
     }
     // I(w0) = int_{ln w0}^{ln 6} erfc(e^y) dy, composite Gauss-Legendre in y
     let log_lower = lower_limit.ln();
-    let log_upper = UPPER_LIMIT.ln();
+    let log_upper = NEGLIGIBLE_ERFC_ARGUMENT.ln();
     let n_panels = ((log_upper - log_lower).ceil() as usize).max(1);
     let panel_width = (log_upper - log_lower) / n_panels as f64;
     let mut integral = 0.0;
@@ -286,6 +285,26 @@ impl LineQuadrature {
             sum += coefficient * erfc(point_distance * inverse_diffusion_length);
         }
         sum
+    }
+
+    /// Step response F(t) like [`Self::eval`], with every term whose argument
+    /// `r_q * beta` reaches `NEGLIGIBLE_ERFC_ARGUMENT` taken as zero (its erfc is below
+    /// 2.2e-17). Used by the 3D rock-temperature field only.
+    #[inline]
+    pub fn eval_skipping_negligible(&self, inverse_diffusion_length: f64) -> f64 {
+        let mut sum = 0.0;
+        for (point_distance, coefficient) in self.distances.iter().zip(&self.coefficients) {
+            let argument = point_distance * inverse_diffusion_length;
+            if argument < NEGLIGIBLE_ERFC_ARGUMENT {
+                sum += coefficient * erfc(argument);
+            }
+        }
+        sum
+    }
+
+    /// Smallest distance `r_q` of all quadrature points (infinity when empty).
+    pub fn min_distance(&self) -> f64 {
+        self.distances.iter().copied().fold(f64::INFINITY, f64::min)
     }
 }
 

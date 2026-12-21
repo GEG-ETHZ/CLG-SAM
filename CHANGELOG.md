@@ -10,6 +10,28 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #10 — 2026-12-21: Faster rock-temperature sections
+
+Part of #9. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/10).
+
+### Changed
+
+- Rock-temperature sections and exported 3D fields are computed about twice as fast (measured
+  on macOS; Windows not measured yet). Terms that cannot have reached a point yet (heat from a
+  block that started too recently to have diffused that far, `erfc` argument of 6 or more,
+  below 2.2e-17) are skipped in both engines; results change at most in the last digits. The
+  gain is largest without pulse merging.
+- The Rust engine computes `erfc` with the pure-Rust `libm` crate instead of the C library of
+  the operating system, so `erfc` gives the same values on Linux, macOS and Windows and no
+  longer depends on the Windows C library `erfc`, the suspected cause of slow fields on
+  Windows. Other sources of platform differences (other math functions, the sparse solver,
+  CoolProp) remain. All Rust results, not only the fields, can differ from earlier versions in
+  the last digits (about 1 ulp per `erfc`). `engine_info()["erfc"]` is now `"libm-crate"`.
+
+### Removed
+
+- The Rust build feature `pure-erfc` and its fallback `erfc`; the `libm` crate replaces both.
+
 ## PR #8 — 2026-12-21: Clearer figures
 
 [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/8).

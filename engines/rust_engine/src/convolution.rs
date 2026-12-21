@@ -12,7 +12,7 @@
 //! The current step `A q` is treated implicitly by the wellbore solver.
 
 use crate::greens::{mirror, point_segment_distance, KernelOptions, LineQuadrature, Rock, Segments};
-use crate::special::GaussLegendre;
+use crate::special::{GaussLegendre, NEGLIGIBLE_ERFC_ARGUMENT};
 use rayon::prelude::*;
 
 /// Work (multiply-adds) below which a history evaluation runs single-threaded.
@@ -194,6 +194,12 @@ pub fn history(
 /// ```text
 /// dT(x) = - sum_k sum_j (q_j[k] - q_j[k-1]) F_j(x, evaluation_time - block_start_times[k])
 /// ```
+///
+/// A term erfc(r_q beta_k) with r_q beta_k >= `NEGLIGIBLE_ERFC_ARGUMENT` is zero
+/// (beta_k = 1 / (2 sqrt(alpha (evaluation_time - block_start_times[k])))). Sources farther
+/// than that from the point for the oldest block are skipped whole; with the blocks in
+/// time order beta_k grows with k, so once the nearest quadrature point of a source is
+/// negligible for block k, it is for every later block too and the loop over blocks stops.
 #[allow(clippy::too_many_arguments)]
 pub fn rock_temperature_change(
     points: &[f64],
@@ -210,8 +216,12 @@ pub fn rock_temperature_change(
         return vec![0.0; n_points];
     }
     let gauss = GaussLegendre::new(opts.gauss_points);
-    // erfc(6) ~ 2e-17: sources farther than this never reach the point
-    let cutoff_distance = 6.0 * 2.0 * (rock.diffusivity * (evaluation_time - block_start_times[0])).sqrt();
+    // the oldest block has the smallest beta: sources farther than this never reach the point
+    let oldest_start = block_start_times.iter().copied().fold(f64::INFINITY, f64::min);
+    let cutoff_distance =
+        NEGLIGIBLE_ERFC_ARGUMENT * 2.0 * (rock.diffusivity * (evaluation_time - oldest_start)).sqrt();
+    // blocks in time order: beta grows with k, so the loop over blocks may stop early
+    let blocks_in_time_order = block_start_times.windows(2).all(|pair| pair[0] <= pair[1]);
     let inverse_diffusion_lengths: Vec<f64> = block_start_times
         .iter()
         .map(|&start_time| 1.0 / (2.0 * (rock.diffusivity * (evaluation_time - start_time)).sqrt()))
@@ -248,12 +258,20 @@ pub fn rock_temperature_change(
                     );
                 }
                 let source_heat_extraction = &heat_flux[j * n_blocks..(j + 1) * n_blocks];
+                let nearest_distance = quadrature.min_distance();
                 let mut previous = 0.0;
                 for k in 0..n_blocks {
+                    // `previous` is read only by later blocks, which are negligible as well
+                    if blocks_in_time_order
+                        && nearest_distance * inverse_diffusion_lengths[k] >= NEGLIGIBLE_ERFC_ARGUMENT
+                    {
+                        break;
+                    }
                     let step_change = source_heat_extraction[k] - previous;
                     previous = source_heat_extraction[k];
                     if step_change != 0.0 {
-                        temperature_change -= step_change * quadrature.eval(inverse_diffusion_lengths[k]);
+                        temperature_change -=
+                            step_change * quadrature.eval_skipping_negligible(inverse_diffusion_lengths[k]);
                     }
                 }
             }

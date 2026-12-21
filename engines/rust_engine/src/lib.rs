@@ -482,14 +482,8 @@ mod python {
         let info = PyDict::new(py);
         info.set_item("name", "Rust")?;
         info.set_item("threads", rayon::current_num_threads())?;
-        info.set_item(
-            "erfc",
-            if cfg!(feature = "pure-erfc") {
-                "pure-rust"
-            } else {
-                "libm"
-            },
-        )?;
+        // the pure-Rust erfc of the `libm` crate, the same on every platform
+        info.set_item("erfc", "libm-crate")?;
         Ok(info)
     }
 
