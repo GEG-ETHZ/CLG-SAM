@@ -28,6 +28,7 @@ misspelled keys.
 
 from __future__ import annotations
 
+import csv
 import difflib
 import json
 import math
@@ -66,12 +67,80 @@ FIGURES = (
     "energy",
     "well_profiles",
     "profiles",
-    "space_time",
     "sections",
     "engine_agreement",
     "runtime",
 )
 KEY_FIGURES = ("wellhead", "energy", "well_profiles", "profiles", "sections")  # figures = "key"
+
+# snapshot times of the profile and section figures (output.times)
+TIME_UNITS = {
+    "hour": 3600.0,
+    "day": 86400.0,
+    "week": 7 * 86400.0,
+    "month": 365.25 * 86400.0 / 12,
+    "year": 365.25 * 86400.0,
+}
+DEFAULT_TIMES = ("1 day", "1 month", "6 months", "1 year", "10 years")  # times = "auto"
+TIME_KEYWORDS = ("auto", "period_ends", "end")
+
+
+def parse_time(value: float | str) -> float:
+    """Seconds from a number of days (``21``) or a text with a unit (``"6 months"``, ``"1 year"``).
+
+    Units: hour, day, week, month (a twelfth of a year) and year (365.25 days), singular or plural.
+    Raises ``ValueError`` for anything else or a time that is not positive.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"not a time: {value!r}")
+    if isinstance(value, (int, float)):
+        seconds = float(value) * TIME_UNITS["day"]
+    else:
+        parts = str(value).strip().lower().split()
+        try:
+            number = float(parts[0]) if parts else math.nan
+        except ValueError:
+            number = math.nan
+        unit = parts[1] if len(parts) == 2 else ("day" if len(parts) == 1 else "")
+        unit = unit[:-1] if unit.endswith("s") else unit
+        if unit not in TIME_UNITS or len(parts) > 2 or math.isnan(number):
+            raise ValueError(
+                f'not a time: {value!r}; write a number of days or e.g. "6 months" '
+                f"(units: {', '.join(TIME_UNITS)})"
+            )
+        seconds = number * TIME_UNITS[unit]
+    if not (math.isfinite(seconds) and seconds > 0):
+        raise ValueError(f"a time must be positive, got {value!r}")
+    return seconds
+
+
+def read_times_csv(path: str | Path) -> list[str]:
+    """Times from a CSV file: the first column of each row (columns split by "," or ";").
+
+    Empty rows and rows starting with ``#`` are skipped, and so is a first row that is not a time
+    (a header such as ``time``); any other row that is not a time raises ``ValueError``.
+    """
+    lines = [
+        line
+        for line in Path(path).read_text(encoding="utf-8-sig").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    delimiter = ";" if any(";" in line for line in lines) and not any("," in line for line in lines) else ","
+    times: list[str] = []
+    for row_number, row in enumerate(csv.reader(lines, delimiter=delimiter), start=1):
+        cell = row[0].strip() if row else ""
+        if not cell:
+            continue
+        try:
+            parse_time(cell)
+        except ValueError as exc:
+            if row_number == 1:  # a header such as "time"
+                continue
+            raise ValueError(f"row {row_number}: {exc}") from None
+        times.append(cell)
+    return times
+
+
 PROPERTY_BACKENDS = ("BICUBIC&HEOS", "HEOS", "TTSE&HEOS")
 
 
@@ -211,7 +280,7 @@ class OutputSpec:
     viewer: bool = False
     report: bool = False
     auto_sections: bool = True
-    section_times: Any = "period_ends"  # "period_ends" | "end" | list of days
+    times: Any = "auto"  # "auto" | "period_ends" | "end" | list of times (days or e.g. "6 months")
     section_resolution: int = 121
     custom_sections: list[SectionSpec] = field(default_factory=list)
     runtime_benchmark: bool = True
@@ -612,6 +681,40 @@ def _fluid(table: _Table, key: str) -> str | ConstantProperties:
     return "Water"
 
 
+def _output_times(out: _Table, base: Path) -> str | list[float | str]:
+    """``output.times``: a keyword, a list of times, or a CSV file of times (relative to the input file)."""
+    times = out.get("times", "auto", kind=object)
+    where = f"{out._where('times')}"
+    if isinstance(times, str) and times.strip().lower() in TIME_KEYWORDS:
+        return times.strip().lower()
+    if isinstance(times, str) and times.strip().lower().endswith(".csv"):
+        csv_path = Path(times.strip())
+        csv_path = csv_path if csv_path.is_absolute() else base / csv_path
+        try:
+            times = read_times_csv(csv_path)
+        except OSError:
+            out.problems.append(f"'{where}': cannot read the file {csv_path}")
+            return "auto"
+        except ValueError as exc:
+            out.problems.append(f"'{where}' ({csv_path.name}): {exc}")
+            return "auto"
+        if not times:
+            out.problems.append(f"'{where}': {csv_path.name} holds no times")
+            return "auto"
+    elif isinstance(times, (str, int, float)) and not isinstance(times, bool):
+        times = [times]
+    if not isinstance(times, list) or not times:
+        out.problems.append(f"'{where}' must be one of {list(TIME_KEYWORDS)}, a list of times or a .csv file")
+        return "auto"
+    for value in times:
+        try:
+            parse_time(value)
+        except ValueError as exc:
+            out.problems.append(f"'{where}': {exc}")
+            return "auto"
+    return list(times)
+
+
 def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]) -> Case | None:  # noqa: C901
     sim = root.table("simulation")
     name = sim.get("name", path.stem if path else "case", kind=str)
@@ -773,15 +876,11 @@ def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]
     else:
         out.problems.append('\'output.figures\' must be "key", "all", "none" or a list of figure names')
         figs = FIGURES
+    times = _output_times(out, base)
     sec = out.table("sections")
-    times = sec.data.get("times", "period_ends")
-    sec.used.add("times")
-    if not (
-        times in ("period_ends", "end")
-        or (isinstance(times, list) and all(isinstance(x, (int, float)) for x in times))
-    ):
-        sec.problems.append('\'output.sections.times\' must be "period_ends", "end" or a list of days')
-        times = "period_ends"
+    if sec.has("times"):
+        sec.used.add("times")
+        sec.problems.append("'output.sections.times' has moved: write 'output.times' instead")
     custom = []
     for i, c in enumerate(sec.tables("custom")):
         kind = c.get("kind", kind=str, required=True, choices=("plan", "vertical", "cross"))
@@ -809,7 +908,7 @@ def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]
         viewer=out.get("html_viewer", False, kind=bool),
         report=out.get("report", False, kind=bool),
         auto_sections=sec.get("auto", True, kind=bool),
-        section_times=times,
+        times=times,
         section_resolution=sec.get("resolution", 121, kind=int, min=11, max=1001),
         custom_sections=custom,
         runtime_benchmark=rt.get("kernel_benchmark", True, kind=bool),

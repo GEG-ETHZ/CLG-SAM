@@ -47,7 +47,7 @@ TOML (`.toml`) with the same keys is also accepted, so older case files keep wor
 | `fluid_properties` | CoolProp `backend`: `"BICUBIC&HEOS"` (default), `"HEOS"`, `"TTSE&HEOS"` | no |
 | `solver` | `friction_model`, `heat_transfer_model` (`gnielinski`, `dittus-boelter`, `jackson`), `exchange_weight`, `fluid_heat_storage`, `max_iterations`, tolerances, relaxation factors | no |
 | `rock_model` | SBT options: `self_response` (`cylinder`, `line`), `ground_surface` (`isothermal`, `insulated`, `none`), `interaction_cutoff`, `gauss_points`, `max_panels`, `point_source_ratio`, `time_points_per_decade`, `merge_pulses`, `merge_ratio` | no |
-| `output` | `directory`, `formats` (optional extra exports: `csv`, `json`, `yaml`, `paraview`), `figures` (`"none"`, `"key"`, `"all"` or a list; figures can also be drawn later with `clg-sam plot <case>.h5`), `figure_format`, `report`, `html_viewer`; `sections` (`auto`, `times`, `resolution`, `custom` list); `runtime` (`kernel_benchmark`, `repeats`, `field_points`) | no |
+| `output` | `directory`, `formats` (optional extra exports: `csv`, `json`, `yaml`, `paraview`), `figures` (`"none"`, `"key"`, `"all"` or a list; figures can also be drawn later with `clg-sam plot <case>.h5`), `figure_format`, `report`, `html_viewer`, `times` (when the profile and section figures are drawn: `"auto"` = 1 day, 1 month, 6 months, 1 year, 10 years and the end of the run; `"period_ends"`, `"end"`, a list such as `[5, "6 months", "2 years"]` (numbers are days), or a `.csv` file with one time per row); `sections` (`auto`, `resolution`, `custom` list); `runtime` (`kernel_benchmark`, `repeats`, `field_points`) | no |
 
 ### Well geometry
 

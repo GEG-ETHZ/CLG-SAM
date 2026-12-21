@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Sequence
-from typing import cast
+from typing import Any, cast
 
 
 def _init(args: argparse.Namespace) -> int:
@@ -67,6 +67,17 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _stored_times(path: str) -> Any:
+    """``output.times`` of the run that wrote the master file ("auto" if it holds none)."""
+    import json
+
+    import h5py
+
+    with h5py.File(path, "r") as h5file:
+        stored = h5file["input"].attrs.get("times") if "input" in h5file else None
+    return json.loads(stored) if stored else "auto"
+
+
 def _plot(args: argparse.Namespace) -> int:
     from .io import load_results
     from .viz import full_report
@@ -81,6 +92,7 @@ def _plot(args: argparse.Namespace) -> int:
         results,
         out,
         figures="all" if args.all else "key",
+        times=_stored_times(args.file),
         figure_format=args.format,
         kernel_benchmark=False,
         write_data=False,

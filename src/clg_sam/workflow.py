@@ -126,7 +126,7 @@ def run_case(
         formats=output_spec.formats,
         sections="auto" if output_spec.auto_sections else [],
         extra_sections=_custom_sections(case, primary),
-        section_times=output_spec.section_times,
+        times=output_spec.times,
         section_resolution=output_spec.section_resolution,
         figure_format=output_spec.figure_format,
         viewer=output_spec.viewer,

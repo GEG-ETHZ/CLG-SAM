@@ -19,15 +19,16 @@ from .plots import (
     plot_engine_agreement,
     plot_profiles,
     plot_reference_comparison,
+    plot_rock_temperature,
     plot_runtime,
     plot_schematic,
     plot_section,
-    plot_space_time,
     plot_well_profiles,
     plot_wellbore_build,
     plot_wellhead,
     section_fields,
     section_steps,
+    snapshot_times,
 )
 from .report import full_report
 from .sections import (
@@ -57,10 +58,10 @@ __all__ = [
     "plot_engine_agreement",
     "plot_profiles",
     "plot_reference_comparison",
+    "plot_rock_temperature",
     "plot_runtime",
     "plot_schematic",
     "plot_section",
-    "plot_space_time",
     "plot_well_profiles",
     "plot_wellbore_build",
     "plot_wellhead",
@@ -68,6 +69,7 @@ __all__ = [
     "scene",
     "section_fields",
     "section_steps",
+    "snapshot_times",
     "vertical_section",
     "write_viewer",
 ]

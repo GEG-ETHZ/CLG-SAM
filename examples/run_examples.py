@@ -80,7 +80,7 @@ for name in CASES:
         results,
         cross,
         fig / "rock_cross_section.png",
-        steps=viz.section_steps(results, [30, 365, r.time[-1] / 86400]),
+        times=["1 month", "1 year", float(r.time[-1]) / 86400],  # days, or a time with a unit
     )
     try:  # NREL SBT needs one constant operating period
         refs = {f"NREL SBT v{v}": nrel_reference(r, version=v) for v in (1, 2)}

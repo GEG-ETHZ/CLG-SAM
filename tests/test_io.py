@@ -20,6 +20,7 @@ from clg_sam.io import (
     write_outputs,
     write_template,
 )
+from clg_sam.io.case import parse_time
 from clg_sam.workflow import run_case
 
 
@@ -166,9 +167,9 @@ def test_constant_property_fluid_and_custom_section(tmp_path: Path) -> None:
             "conductivity_W_mK": 0.65,
         }
     d["output"]["figures"] = ["sections"]
+    d["output"]["times"] = "end"
     d["output"]["sections"] = {
         "auto": False,
-        "times": "end",
         "resolution": 21,
         "custom": [{"kind": "cross", "name": "mid", "element": 5, "half_width_m": 3.0}],
     }
@@ -180,6 +181,36 @@ def test_constant_property_fluid_and_custom_section(tmp_path: Path) -> None:
     assert res.master == tmp_path / "out" / "out.h5"
     assert read_results(res.master)["sections"]["mid"]["temperature_C"].shape == (1, 21, 21)
     assert res.primary.energy_balance()["relative_residual"] < 1e-5
+
+
+def test_output_times(tmp_path: Path) -> None:
+    """output.times takes keywords, days, times with units and a CSV file, and reports mistakes."""
+    d = _small("coaxial")
+    d["output"]["times"] = [5, "6 months", "1 Year", "2 weeks"]
+    assert load_case(d, base_dir=tmp_path).output.times == [5, "6 months", "1 Year", "2 weeks"]
+    (tmp_path / "times.csv").write_text("time\n1 day\n\n# note\n3 months, x\n", encoding="utf-8")
+    d["output"]["times"] = "times.csv"
+    assert load_case(d, base_dir=tmp_path).output.times == ["1 day", "3 months"]
+    (tmp_path / "semicolons.csv").write_text("2;a\n4;b\n", encoding="utf-8")
+    d["output"]["times"] = "semicolons.csv"
+    assert load_case(d, base_dir=tmp_path).output.times == ["2", "4"]
+    (tmp_path / "typo.csv").write_text("time\n1 day\n1 dya\n", encoding="utf-8")
+    assert parse_time("6 months") == pytest.approx(0.5 * 365.25 * 86400)
+    assert parse_time(2) == parse_time("2 days") == 2 * 86400
+    for bad, message in (
+        (["6 monts"], "not a time: '6 monts'"),
+        ([0], "must be positive"),
+        ("missing.csv", "cannot read the file"),
+        (True, "must be one of"),
+        ("typo.csv", "row 3: not a time: '1 dya'"),
+    ):
+        d["output"]["times"] = bad
+        with pytest.raises(InputError, match=message):
+            load_case(d, base_dir=tmp_path)
+    del d["output"]["times"]
+    d["output"]["sections"] = {"times": "end"}
+    with pytest.raises(InputError, match="'output.sections.times' has moved"):
+        load_case(d, base_dir=tmp_path)
 
 
 def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -200,13 +231,18 @@ def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         "figures",
         "out.h5",
     ]
-    d["output"] = {"directory": "out2"}  # defaults: the master file and nothing else
+    d["output"] = {"directory": "out2", "times": ["6 hours"]}  # the master file and nothing else
     small.write_text(json.dumps(d), encoding="utf-8")
     assert cli(["run", str(small), "-q"]) == 0
     assert [path.name for path in (tmp_path / "out2").iterdir()] == ["out2.h5"]
     assert cli(["plot", str(tmp_path / "out2" / "out2.h5"), "-q"]) == 0  # figures from the file, no re-run
     figs = sorted(path.name for path in (tmp_path / "out2" / "figures").iterdir())
     assert len(figs) == 5 and figs[0] == "01_wellhead.png" and "section" in figs[4]
+    stored = read_results(tmp_path / "out2" / "out2.h5")["sections"]
+    assert stored["attrs"] is not None and len(stored) > 1
+    assert all(  # every section stored at the one requested time
+        section["temperature_C"].shape[0] == 1 for name, section in stored.items() if name != "attrs"
+    )
     bad = tmp_path / "bad.json"
     d["rock"]["oops"] = 1
     bad.write_text(json.dumps(d), encoding="utf-8")

@@ -415,7 +415,7 @@ def export_hdf5(
         /                       attrs: clg_sam_version, created, case_name, description,
                                        input_file, engines, primary_engine
         /input/                 attrs: text (the input file as written), format,
-                                       case_json (the input as a dict)
+                                       case_json (the input as a dict), times (output.times)
         /network/nodes/         xyz_m [nodes x 3], along_hole_m, inlet_node, outlet_node
         /network/cells/         up_node, down_node, branch, kind, length_m, area_m2,
                                 hydraulic_diameter_m, rock_element
@@ -479,6 +479,7 @@ def export_hdf5(
                 Path(src).suffix.lstrip(".").lower() if src is not None and readable else "dict"
             )
             input_group.attrs["case_json"] = json.dumps(_jsonable(case.raw), indent=1)
+            input_group.attrs["times"] = json.dumps(case.output.times)  # output.times, CSV files read
 
         nodes_group = h5file.create_group("network/nodes")
         _ds(nodes_group, "xyz_m", net.node_xyz, "m", "node coordinates (z up, ground surface at z = 0)")

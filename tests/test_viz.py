@@ -102,7 +102,8 @@ def test_wall_temperature_consistent_with_heat_flux(results: Results) -> None:
         (viz.plot_wellhead, {}),
         (viz.plot_energy, {}),
         (viz.plot_profiles, {}),
-        (viz.plot_space_time, {}),
+        (viz.plot_well_profiles, {"times": ["6 hours", 1]}),
+        (viz.plot_rock_temperature, {}),
         (viz.plot_engine_agreement, {}),
         (viz.plot_runtime, {}),
     ],
@@ -123,7 +124,7 @@ def test_every_plot_function_returns_a_figure_and_saves(
 def test_single_result_and_engine_selection(results: Results) -> None:
     fig = viz.plot_profiles(results["NumPy"])
     plt.close(fig)
-    fig = viz.plot_space_time(results, engine="NumPy")
+    fig = viz.plot_rock_temperature(results, engine="NumPy")
     plt.close(fig)
     with pytest.raises(KeyError):
         viz.plot_energy(results, engine="not_an_engine")
@@ -134,6 +135,23 @@ def test_runtime_with_kernel_benchmark(results: Results, tmp_path: Path) -> None
     assert set(kernels) == {"NumPy", "Rust"}
     assert all(v > 0 for v in kernels["Rust"].values())
     fig = viz.plot_runtime(results, tmp_path / "rt.png", kernels=kernels)
+    plt.close(fig)
+
+
+def test_snapshot_times(results: Results) -> None:
+    """Default and requested times are taken at the nearest step and keep their names."""
+    r = results["Rust"]  # 30 one-hour steps
+    assert viz.snapshot_times(r) == [(24, "1 day"), (30, "1.25 days")]  # "auto": 1 day and the end
+    assert viz.snapshot_times(r, ["6 hours", 0.5, "2 years"]) == [(6, "6 hours"), (12, "12 hours")]
+    assert viz.snapshot_times(r, "end") == [(30, "1.25 days")]
+    assert viz.snapshot_times(r, [1.01, "1 day"]) == [(24, "1 day")]  # the closer request names the step
+    with pytest.raises(ValueError, match="step must be between"):
+        viz.plot_rock_temperature(r, step=0)
+    assert [step for step, _ in viz.snapshot_times(r, "period_ends")] == r.period_end_steps()
+    fig = viz.plot_profiles(r, times=["6 hours"])
+    labels = [text.get_text() for text in fig.legends[0].get_texts()]
+    assert labels[0].startswith("6 hours") and any(label.startswith("(solid line) fluid") for label in labels)
+    assert "(dotted line) rock wall" in labels
     plt.close(fig)
 
 

@@ -38,18 +38,20 @@ from clg_sam import viz
 
 | what you want to see | line of code | options |
 |---|---|---|
-| Plan and side view of the AGS (branch names, flow direction, inlet/outlet) | `viz.plot_schematic(results, "schematic.png")` | `engine` |
-| Radial build-up sketch (tubing, insulation, annulus, casing, cement, rock) | `viz.plot_wellbore_build(results, "build.png")` | `engine` |
+| Scheme of the AGS: plan view and side view (branch names, flow direction, inlet/outlet, undisturbed rock temperature) and the top view of each build-up; coaxial: also the pipe-in-pipe sketch | `viz.plot_schematic(results, "schematic.png")` | `engine` |
+| Top view of each radial build-up, to scale (tubing, insulation, annulus, casing, cement, rock), with the radii, thickness and conductivity of every layer; coaxial: the flow direction in each channel | `viz.plot_wellbore_build(results, "build.png")` | `engine` |
+| **Rock temperature at the end**: the change from the undisturbed rock around the wells (U-loop: sections through the injector and producer, plan view of the laterals; coaxial: the well's vertical plane), the counterpart of the schematic's side view | `viz.plot_rock_temperature(results, "rock_end.png")` | `step=` (default: end); `engine` |
 | 3D well paths coloured by **fluid** temperature | `viz.plot_3d(results, "3d.png")` | `quantity="wall"` for rock-wall temperature; `step=` (default: end); `engine` |
-| Wellhead conditions: inlet/outlet temperature and pressure, thermal power, thermosiphon Δp, cumulative energy, lateral flow split, iterations | `viz.plot_wellhead(results, "wellhead.png")` | all engines overlaid |
-| Energy stored and extracted per period, and the recovery ratio | `viz.plot_energy(results, "energy.png")` | `engine` |
-| **Well profiles**: P and T of the injector and producer versus depth, and along every lateral (with its flow share); coaxial: both channels versus measured depth | `viz.plot_well_profiles(results, "well_profiles.png")` | `steps=` (default: end of every period, or four log-spaced times for one period); `engine` |
-| Profiles along the hole: fluid T, rock-wall T, geotherm, heat flux, pressure | `viz.plot_profiles(results, "profiles.png")` | `steps=[24, 240]` (default: end of every period); `engine` |
-| Space–time maps of fluid T, rock-wall ΔT and heat flux | `viz.plot_space_time(results, "space_time.png")` | `engine` |
-| Rock-temperature disturbance on a section plane | `viz.plot_section(results, section, "section.png")` | `steps=`, `fields=`, `engine` (see §3) |
+| Wellhead conditions: inlet/outlet temperature and pressure, thermal power, thermosiphon Δp, cumulative energy, mass flow, flow share of each lateral | `viz.plot_wellhead(results, "wellhead.png")` | all engines (or cases) overlaid, named in the labels only when there are several |
+| Energy stored and extracted per period, and the recovery ratio; a single period longer than two years: per year | `viz.plot_energy(results, "energy.png")` | `engine` |
+| **Well profiles**: P and T of the injector and producer versus depth, and along every lateral (with its flow share); coaxial: both channels versus measured depth | `viz.plot_well_profiles(results, "well_profiles.png")` | `times=` (see below); `engine` |
+| Profiles along the hole: fluid T, rock-wall T, geotherm, heat flux, pressure, with the injector, laterals and producer marked | `viz.plot_profiles(results, "profiles.png")` | `times=` (see below); `engine` |
+| Rock-temperature disturbance on a section plane | `viz.plot_section(results, section, "section.png")` | `times=`, `fields=`, `engine` (see §3) |
 | **Engine agreement**: Rust vs NumPy-reference differences | `viz.plot_engine_agreement(results, "agreement.png")` | `reference="NumPy"` |
 | **Engine run time**: Rust vs NumPy reference | `viz.plot_runtime(results, "runtime.png", kernels=viz.benchmark_engines(results))` | see below |
 | **Comparison with NREL SBT** (or any reference): production temperature, CLG-SAM as a line, the reference as markers, and their difference | `viz.plot_reference_comparison(results, ref, "nrel.png")` | `ref = {"time_s", "outlet_temperature_C"}`, e.g. from `nrel_reference` (below); `label` |
+
+**Times of the profile and section figures.** `times="auto"` (the default) draws 1 day, 1 month, 6 months, 1 year and 10 years, as far as the run goes, and the end of the run. Other choices: `"period_ends"`, `"end"`, or a list of times, as days or with a unit (hour, day, week, month, year), e.g. `times=[5, "6 months", "2 years"]`. Each time is taken at the nearest time step and keeps its name when that step lies within 10 % of it; `viz.snapshot_times(results, times)` lists the steps and names. `steps=` (completed time steps) can be given instead of `times=`. In the input file the same choices go into `output.times`, which also accepts a CSV file with one time per row; `clg-sam plot` uses the times of the run.
 
 ### Comparison with NREL SBT on your own case
 
@@ -91,7 +93,7 @@ viz.plot_section(results, secs[0], "plan.png")          # one figure per section
 plan  = viz.plan_section(results["Rust"], z=-2500, xy_bounds=((-50, 1550), (-80, 80)), name="deep_plan")
 vert  = viz.vertical_section(results["Rust"], (0, 0, 0), (1500, 0, 0), z_range=(-2700, 0), name="inj_to_prod")
 cross = viz.cross_section(results["Rust"], element=40, half_width=10.0)   # perpendicular to rock element 40
-viz.plot_section(results, cross, "cross.png", steps=viz.section_steps(results, [5.0, 21.0]))  # times in days
+viz.plot_section(results, cross, "cross.png", times=[5, "3 weeks"])  # days, or a time with a unit
 ```
 
 `viz.section_fields(results, section, steps)` returns the temperature arrays (NaN inside boreholes) if you want to plot them yourself. The automatic planes scale with the diffusion length 2√(αt), so the halo stays resolved after days as well as after decades.
