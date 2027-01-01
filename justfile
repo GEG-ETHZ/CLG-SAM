@@ -26,16 +26,21 @@ test *args:
 # Everything CI runs; `just lint typecheck` skips the tests
 check: lint typecheck test
 
-# Rust engine: format check, clippy (warnings are errors), tests
+# Rust engine: format check, clippy (warnings are errors), tests, licence notices up to date
 rust:
     cargo fmt --manifest-path engines/rust_engine/Cargo.toml --check
     cargo clippy --manifest-path engines/rust_engine/Cargo.toml --locked --no-default-features --all-targets -- -D warnings
     cargo clippy --manifest-path engines/rust_engine/Cargo.toml --locked --features python -- -D warnings
     cargo test --manifest-path engines/rust_engine/Cargo.toml --locked --no-default-features
+    uv run --no-project python engines/rust_engine/third_party_licenses.py --check
 
 # Format the Rust engine
 rust-fix:
     cargo fmt --manifest-path engines/rust_engine/Cargo.toml
+
+# Write THIRD_PARTY_LICENSES again; after every change to Cargo.lock
+licenses:
+    uv run --no-project python engines/rust_engine/third_party_licenses.py
 
 # Run (or reload) the five example cases and draw their figures into examples/output/
 examples:

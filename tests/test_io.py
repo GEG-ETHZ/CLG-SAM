@@ -1,5 +1,6 @@
 """Input files: templates, validation messages, all formats, and an end-to-end run from a file."""
 
+import importlib.metadata
 import json
 import os
 from pathlib import Path
@@ -414,6 +415,15 @@ def test_loading_without_the_stored_engine_warns(tmp_path: Path, monkeypatch: py
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 TEXT_SUFFIXES = {".py", ".rs", ".toml", ".yaml", ".yml", ".html", ".csv", ".json", ".txt", ".cff"}
+
+
+def test_package_ships_the_licence_notices() -> None:
+    """The licences of CLG-SAM and of the Rust libraries in the engine are installed with it."""
+    installed = {Path(str(path)).name: path for path in importlib.metadata.files("clg-sam") or []}
+    assert {"LICENSE", "NOTICE", "THIRD_PARTY_LICENSES"} <= set(installed)
+    notices = Path(str(installed["THIRD_PARTY_LICENSES"].locate())).read_text(encoding="utf-8")
+    for library in ("faer", "rayon", "pyo3", "numpy", "libm"):
+        assert f"\n{library} " in notices, library
 
 
 def test_code_and_input_files_are_ascii() -> None:

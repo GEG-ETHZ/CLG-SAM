@@ -19,7 +19,8 @@ just fix              # format and autofix Python; the only Python recipe that c
 just check            # Python: ruff, mypy, pytest (about 4 minutes)
 just lint typecheck   # fast check without the tests
 just test -k name     # arguments go to pytest
-just rust             # Rust engine: rustfmt --check, clippy (warnings are errors), cargo test
+just rust             # Rust engine: rustfmt --check, clippy (warnings are errors), cargo test, licence notices
+just licenses         # rewrite THIRD_PARTY_LICENSES; after every change to Cargo.lock
 just rust-fix         # format the Rust engine
 just check rust       # everything CI runs
 uv build              # source package and a wheel for this platform, in dist/

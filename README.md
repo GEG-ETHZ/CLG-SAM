@@ -165,7 +165,7 @@ Please open an issue on [GitHub](https://github.com/GEG-ETHZ/CLG-SAM/issues).
 
 ## Licence
 
-CLG-SAM is licensed under the [Apache License, Version 2.0](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/LICENSE). The licence covers the Python package, the Rust engine, the tests, the validation scripts and the documentation. See [NOTICE](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/NOTICE).
+CLG-SAM is licensed under the [Apache License, Version 2.0](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/LICENSE). The licence covers the Python package, the Rust engine, the tests, the validation scripts and the documentation. See [NOTICE](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/NOTICE). The wheels also contain open-source Rust libraries; their licences are in [THIRD_PARTY_LICENSES](https://github.com/GEG-ETHZ/CLG-SAM/blob/main/THIRD_PARTY_LICENSES).
 
 Third-party material used during development, such as published papers and other open-source models, is not part of this repository and remains under its owners' terms.
 
