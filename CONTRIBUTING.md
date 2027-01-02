@@ -18,11 +18,11 @@ Run `just setup` once per clone, and again after you move or rename the folder: 
 
 ```bash
 just check        # Python: lint, type-check, test (or one at a time: just lint | typecheck | test)
-just rust         # Rust engine: rustfmt --check, clippy, cargo test
+just rust         # Rust engine: rustfmt --check, clippy, cargo test, licence notices
 just fix          # format and autofix Python (just rust-fix formats Rust)
 ```
 
-`just check` runs ruff, mypy and pytest for Python; `just rust` runs rustfmt, clippy (warnings are errors) and `cargo test` for the Rust engine. Run `just check rust` before you open a pull request: CI runs both. The Rust checks need the two toolchain components once: `rustup component add rustfmt clippy`. Rust lines follow the same 110-character limit as Python (`engines/rust_engine/rustfmt.toml`).
+`just check` runs ruff, mypy and pytest for Python; `just rust` runs rustfmt, clippy (warnings are errors) and `cargo test` for the Rust engine, and checks that `THIRD_PARTY_LICENSES` is up to date. Run `just check rust` before you open a pull request: CI runs both. The Rust checks need the two toolchain components once: `rustup component add rustfmt clippy`. Rust lines follow the same 110-character limit as Python (`engines/rust_engine/rustfmt.toml`).
 
 On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check the commit message; on every push, gitleaks scans the commits not yet pushed. They block direct commits to `main` and `develop`. Tests are not a hook: the full suite takes about 4 minutes, so it runs in `just check` and in CI. CI (`.github/workflows/ci.yml`) runs `just check` and `just rust` on every pull request.
 
@@ -30,7 +30,11 @@ On every commit, the git hooks run ruff, mypy and gitleaks (secrets) and check t
 
 `uv build` writes the source package and a wheel for your own platform to `dist/`.
 
-`.github/workflows/wheels.yml` builds the wheels that users install, for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), and runs the test suite against each installed wheel on its own platform. One wheel per platform serves Python 3.10 and later (abi3). The workflow runs when a pull request changes the engine or the build (`engines/`, `src/clg_sam/backends/`, `pyproject.toml`, `uv.lock`), after every merge into `main`, and on version tags. A change elsewhere that could behave differently on Windows or macOS (file paths, for example) is tested there before the merge with `gh workflow run wheels.yml --ref <branch>`. The wheels of a run are under its *Artifacts*.
+`.github/workflows/wheels.yml` builds the wheels that users install, for Linux (x86_64, arm64), macOS (arm64, x86_64) and Windows (x86_64), and runs the test suite against each installed wheel on its own platform. One wheel per platform serves Python 3.10 and later (abi3). The workflow runs when a pull request changes the engine or the build (`engines/`, `src/clg_sam/backends/`, `pyproject.toml`, `uv.lock`, `THIRD_PARTY_LICENSES`), after every merge into `main`, and on version tags. A change elsewhere that could behave differently on Windows or macOS (file paths, for example) is tested there before the merge with `gh workflow run wheels.yml --ref <branch>`. The wheels of a run are under its *Artifacts*.
+
+### Licences of the Rust libraries
+
+The Rust libraries are compiled into every wheel, so their licence notices ship with it: `THIRD_PARTY_LICENSES`. After a change to `engines/rust_engine/Cargo.lock`, run `just licenses` and commit the file; `just rust` fails while it is out of date, and for a library whose licence is not on the accepted list in `engines/rust_engine/third_party_licenses.py`. A crate can also contain code from other projects under further licences (faer does); its notices are copied, but read them when you add or update a library.
 
 ## Releasing
 
@@ -38,10 +42,11 @@ A release is a version tag on `main`. The tag starts the Wheels workflow, which 
 
 1. In a pull request, set the new version in `pyproject.toml` (`version = "0.2.0"`), the one place for it, run `uv lock`, and add the changelog entry. Merge it.
 2. Optional rehearsal: `gh workflow run wheels.yml --ref main -f testpypi=true` uploads to [TestPyPI](https://test.pypi.org/project/clg-sam/). Try it in a fresh environment: `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ clg-sam`.
-3. Tag the merge commit and push the tag:
+3. Tag the merge commit and push the tag (`--detach`, because the pre-push hook refuses every push while `main` is checked out):
    ```bash
    git switch main && git pull
-   git tag v0.2.0 && git push origin v0.2.0
+   git tag v0.2.0
+   git switch --detach && git push origin v0.2.0; git switch main
    ```
 4. Follow the run under *Actions > Wheels*; the upload is its last job. A version can be uploaded once only, so the job stops if the tag does not match the version in `pyproject.toml`.
 
@@ -81,7 +86,7 @@ Update the docs together with the code they describe:
 
 ```text
 CLG-SAM/
-├── pyproject.toml, uv.lock, justfile
+├── pyproject.toml, uv.lock, justfile, THIRD_PARTY_LICENSES
 ├── src/clg_sam/           # Python package
 │   ├── cli.py, __main__.py        # command line: clg-sam init | check | run | plot | benchmark
 │   ├── workflow.py                # run_case: input file -> simulation(s) -> data, figures, report
@@ -104,7 +109,8 @@ CLG-SAM/
 │   │   └── viewer.py              #   optional interactive HTML viewer
 │   └── main.py, utils.py          # engine benchmark driver and its helpers
 ├── engines/rust_engine/           # Cargo crate, built by maturin into clg_sam._rust_engine
-│   └── src/lib.rs, greens.rs, convolution.rs, wellbore.rs, special.rs
+│   ├── src/lib.rs, greens.rs, convolution.rs, wellbore.rs, special.rs
+│   └── third_party_licenses.py    # writes THIRD_PARTY_LICENSES (just licenses)
 ├── examples/                      # five ready-to-run cases + run_examples.py
 ├── validation/                    # compare_with_nrel_sbt.py
 ├── tests/                         # test_fluid, test_engines, test_io, test_viz

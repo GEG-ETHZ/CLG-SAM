@@ -9,7 +9,7 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES"]
 keywords = [
     "geothermal", "closed-loop geothermal", "advanced geothermal systems", "AGS", "wellbore",
     "slender-body theory", "heat extraction", "thermal energy storage", "supercritical CO2",

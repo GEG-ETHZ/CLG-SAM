@@ -18,6 +18,7 @@ on:
       - "src/clg_sam/backends/**"
       - "pyproject.toml"
       - "uv.lock"
+      - "THIRD_PARTY_LICENSES"
       - ".github/workflows/wheels.yml"
   push:
     branches: [main]

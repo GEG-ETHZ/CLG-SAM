@@ -10,6 +10,21 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #12 — 2027-01-01: Licence notices of the bundled Rust libraries
+
+Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/12).
+
+### Added
+
+- Every wheel now contains `THIRD_PARTY_LICENSES`, the licence notices of the Rust libraries
+  compiled into the engine. `just licenses` writes the file from `Cargo.lock`; `just rust`
+  (and so CI) fails when it is out of date or when a library has a licence that is not accepted.
+
+### Fixed
+
+- CONTRIBUTING: the release step pushes the tag from a detached checkout, because the pre-push
+  hook refuses every push while `main` is checked out.
+
 ## PR #10 — 2026-12-21: Faster rock-temperature sections
 
 Part of #9. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/10).
