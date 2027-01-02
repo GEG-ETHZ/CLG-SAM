@@ -4,6 +4,7 @@ Each test runs for both topologies (U-loop and coaxial).
 """
 
 import csv
+import dataclasses
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -26,11 +27,14 @@ from clg_sam import (
     fan_lateral,
     minimum_curvature,
     resample_polyline,
+    run_simulation,
     vertical_trajectory,
     viz,
 )
+from clg_sam.fluid_dynamics import WellboreFluidSolver
 from clg_sam.io import load_results, read_results, write_outputs
 from clg_sam.orchestrator import SimulationResult
+from clg_sam.viz import plots
 
 WATER = ConstantProperties()
 Results = dict[str, SimulationResult]  # one result per engine, keyed by engine name
@@ -104,6 +108,9 @@ def test_wall_temperature_consistent_with_heat_flux(results: Results) -> None:
         (viz.plot_profiles, {}),
         (viz.plot_well_profiles, {"times": ["6 hours", 1]}),
         (viz.plot_rock_temperature, {}),
+        (viz.plot_heat_sources, {"times": "period_ends"}),
+        (viz.plot_pumping, {"pump_efficiency": 0.7}),
+        (viz.plot_cooled_radius, {}),
         (viz.plot_engine_agreement, {}),
         (viz.plot_runtime, {}),
     ],
@@ -155,6 +162,123 @@ def test_snapshot_times(results: Results) -> None:
     plt.close(fig)
 
 
+def test_well_parts_add_up_to_the_rock_heat(results: Results) -> None:
+    """The parts cover every rock element once, and their energies sum to the rock heat."""
+    r = results["Rust"]
+    parts = plots._well_parts(r.network)
+    names = [name for name, _, _ in parts]
+    coaxial = r.network.topology.startswith("coaxial")
+    assert names == (
+        ["near-vertical part", "near-horizontal part"]
+        if coaxial
+        else ["injector", "lateral-1", "lateral-2", "producer"]
+    )
+    elements = np.concatenate([part for _, part, _ in parts])
+    assert sorted(elements) == list(range(r.network.rock_segments.n_segments))
+    groups = plots._part_energy(r, parts)
+    assert len(groups) == 2  # the run charges and extracts: shown apart
+    total = sum(energy.sum() for _, energy, _ in groups)
+    assert total == pytest.approx(r.energy_balance()["rock_heat_J"] / 3.6e9, rel=1e-9)
+    for _, energy, meaningful in groups:  # no shares between parts of opposite sign
+        assert not (meaningful and energy.min() < 0 < energy.max())
+
+
+def test_pressure_loss_is_friction_minus_drive(results: Results) -> None:
+    """Loss + thermosiphon drive equals the solver's own friction and acceleration loss."""
+    r = results["Rust"]
+    net = r.network
+    steps = [3, 11, 20, 29]  # charge, charge, extract, extract (the soak is steps 12-17)
+    drive = plots._thermosiphon_drive(r, steps)
+    solver = WellboreFluidSolver(net, r.config.solver)
+    for step, step_drive in zip(steps, drive):
+        for branch, fraction in zip(net.branches, r.branch_fractions[step]):
+            branch.fraction = float(fraction)
+        solver.cell_flow_fraction = net.cell_fraction()
+        state = WATER.state(r.node_pressure[step], r.node_temperature[step])
+        hydraulics = solver.cell_hydraulics(state, float(r.mass_flow[step]))
+        no_gravity = dataclasses.replace(hydraulics, gravity_pressure_drop=np.zeros(net.n_cells))
+        friction = -solver.march_pressure(no_gravity, 0.0)[net.outlet_node]
+        loss = r.inlet_pressure[step] - r.outlet_pressure[step]
+        assert friction > 0
+        assert loss + step_drive == pytest.approx(friction, rel=1e-3, abs=5.0)
+
+
+def test_pump_power(results: Results) -> None:
+    r = results["Rust"]
+    power = plots._pump_power(r, 0.5)
+    loss = np.maximum(r.inlet_pressure - r.outlet_pressure, 0.0)
+    density = WATER.density(r.inlet_pressure, r.inlet_temperature)
+    np.testing.assert_allclose(power, r.mass_flow / density * loss / 0.5)
+    assert np.all(power[r.mass_flow == 0] == 0)
+    with pytest.raises(ValueError, match="pump_efficiency"):
+        viz.plot_pumping(r, pump_efficiency=0.0)
+
+
+def test_reach_takes_the_outermost_crossing() -> None:
+    radius = np.array([0.1, 1.0, 10.0, 100.0])
+    assert np.isnan(plots._reach(radius, np.array([0.5, 0.2, 0.0, 0.0]), 1.0))
+    assert plots._reach(radius, np.array([-9.0, -2.0, 0.0, 0.0]), 1.0) == pytest.approx(10**0.5)
+    # cooled at the wall, still heated farther out: the heated zone is the outermost
+    assert plots._reach(radius, np.array([-5.0, 0.0, 2.0, 0.0]), 1.0) == pytest.approx(10**1.5)
+
+
+def test_cooled_radius(results: Results) -> None:
+    r = results["Rust"]
+    segs = r.network.rock_segments
+    for _, element, direction in plots._radial_lines(r):  # horizontal laterals at one depth: straight down
+        np.testing.assert_allclose(direction, [0.0, 0.0, -1.0], atol=1e-9)
+        assert abs(segs.end[element, 2] - segs.start[element, 2]) < 1e-6 * segs.length[element]
+    steps = plots._radius_steps(r)
+    assert len(steps) <= 40 and set(r.period_end_steps()) <= set(steps)
+
+
+def test_cooled_radius_starts_at_the_wall_temperature() -> None:
+    """After a year the line sources of the rock field and the wall model agree at the borehole wall."""
+    year = 365.25 * 86400.0
+    cfg = SimulationConfig(
+        well=_coax(),
+        rock=RockProperties(),
+        periods=[OperatingPeriod("circulation", year, WATER, 10.0, 20.0, 100e5)],
+        time_step_growth=1.3,
+        max_time_step=14 * 86400.0,
+    )
+    r = run_simulation(cfg)
+    fig = viz.plot_cooled_radius(r, times="end")
+    (_, element, _), *_ = plots._radial_lines(r)
+    wall_change = (
+        r.rock_wall_temperature[-1, element]
+        - r.config.rock.initial_temperature(r.network.rock_segments.midpoint[[element], 2])[0]
+    )
+    change = np.asarray(fig.axes[1].lines[0].get_ydata(), dtype=float)
+    assert wall_change < -10.0
+    assert change[0] == pytest.approx(wall_change, abs=0.3)
+    assert np.all(np.diff(change) > -1e-9) and abs(change[-1]) < 0.01  # fades out with the radius
+    plt.close(fig)
+
+
+def test_storage_cycles(results: Results, tmp_path: Path) -> None:
+    """One cycle gives no figure; repeated ones are split where charging starts again."""
+    path = tmp_path / "cycles.png"
+    assert viz.plot_storage_cycles(results, path) is None and not path.exists()
+    r = results["Rust"]
+    # periods: extract, charge, charge, wait, extract, charge (energy per step of 1 s)
+    energy_mwh = np.array([5.0, -10.0, -10.0, -0.05, 12.0, -8.0])
+    cycles = dataclasses.replace(
+        r,
+        time=np.arange(1.0, 7.0),
+        period=np.arange(6),
+        period_names=["a", "b", "c", "d", "e", "f"],
+        rock_heat_flow=energy_mwh * 3.6e9,
+    )
+    stored, recovered = zip(*plots._storage_cycles(cycles))
+    assert stored == pytest.approx((20.05, 8.0)) and recovered == pytest.approx((12.0, 0.0))
+    fig = viz.plot_storage_cycles(cycles, path)
+    assert fig is not None and path.exists()
+    ratio = np.asarray(fig.axes[1].lines[0].get_ydata(), dtype=float)
+    assert ratio[0] == pytest.approx(12.0 / 20.05) and np.isnan(ratio[1])  # nothing extracted yet
+    plt.close(fig)
+
+
 def test_sections(results: Results) -> None:
     r = results["Rust"]
     secs = viz.default_sections(r, n_cross=41)
@@ -170,6 +294,35 @@ def test_sections(results: Results) -> None:
     assert np.nanmax(section_temperature - geotherm_temperature) > 0.5  # charging heated the rock
     fig = viz.plot_section(r, sec, steps=steps)
     plt.close(fig)
+
+
+def test_section_color_scale_ignores_overshoot(results: Results) -> None:
+    """One impossible value, as next to a junction, does not set the colour scale of a section."""
+    r = results["Rust"]
+    sec = viz.cross_section(r, 3, 3.0, 11)
+    (field,) = viz.section_fields(r, sec, [30])
+    field[0, 0] = -500.0
+    fig = viz.plot_section(r, sec, steps=[30], fields=[field])
+    wall_change = r.rock_wall_temperature - r.config.rock.initial_temperature(
+        r.network.rock_segments.midpoint[:, 2]
+    )
+    largest = np.abs(wall_change).max()
+    top_band = fig.axes[0].collections[0].norm.vmax
+    assert top_band is not None and largest <= top_band <= max(1.0, 2.5 * largest)
+    plt.close(fig)
+
+
+def test_junction_zoom_stays_smaller_than_the_laterals(
+    results: Results, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a long run too, when the other planes grow with the diffusion length."""
+    monkeypatch.setattr("clg_sam.viz.sections.diffusion_length", lambda _: 40.0)  # about 10 years
+    planes = {section.name: section for section in viz.default_sections(results["Rust"], n_cross=11)}
+    if "plan_junction" not in planes:
+        pytest.skip("only U-loops have a junction")
+    zoom = planes["plan_junction"]
+    assert np.ptp(zoom.u_coordinates) == pytest.approx(300.0)  # half of the 600 m long laterals
+    assert np.ptp(zoom.v_coordinates) == pytest.approx(300.0)
 
 
 @pytest.mark.parametrize("fmt", ["csv", "json", "yaml"])
@@ -312,3 +465,41 @@ def test_full_report(results: Results, tmp_path: Path) -> None:
     html = (tmp_path / "case" / "viewer.html").read_text(encoding="utf-8")
     assert '"node_xyz"' in html and "data:image/png;base64," in html  # figures embedded for the View menu
     assert html.count('"title"') >= 2
+
+
+@pytest.mark.parametrize("figures", ["key", "all", ["sections"]])
+def test_section_planes_drawn(
+    results: Results, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, figures: str | list[str]
+) -> None:
+    """ "key" draws one cross-section, "all" and a list every plane; each field is evaluated once."""
+    r = results["Rust"]
+    evaluated: list[str] = []
+    section_fields = plots.section_fields
+
+    def counted(result: Any, section: viz.Section, steps: Any) -> Any:
+        evaluated.append(section.name)
+        return section_fields(result, section, steps)
+
+    monkeypatch.setattr(plots, "section_fields", counted)
+    viz.full_report(
+        r,
+        tmp_path,
+        figures=figures,
+        times="end",
+        section_resolution=11,
+        kernel_benchmark=False,
+        write_data=False,
+        report=False,
+        verbose=False,
+    )
+    names = [path.stem.split("_", 1)[1] for path in sorted((tmp_path / "figures").glob("*.png"))]
+    drawn = [name.removeprefix("section_") for name in names if name.startswith("section_")]
+    planes = [section.name for section in viz.default_sections(r, n_cross=11)]
+    assert drawn == evaluated
+    if figures == "key":
+        assert len(drawn) == 1 and drawn[0].startswith("cross")
+    else:
+        assert drawn == planes
+    new = {"heat_sources", "pumping", "cooled_radius"}
+    assert new <= set(names) if figures == "all" else not new & set(names)
+    assert "storage_cycles" not in names  # one cycle only

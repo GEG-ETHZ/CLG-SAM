@@ -3,6 +3,7 @@
 import importlib.metadata
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import Any, cast
 
@@ -236,9 +237,23 @@ def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     small.write_text(json.dumps(d), encoding="utf-8")
     assert cli(["run", str(small), "-q"]) == 0
     assert [path.name for path in (tmp_path / "out2").iterdir()] == ["out2.h5"]
-    assert cli(["plot", str(tmp_path / "out2" / "out2.h5"), "-q"]) == 0  # figures from the file, no re-run
-    figs = sorted(path.name for path in (tmp_path / "out2" / "figures").iterdir())
+    master, figure_dir = str(tmp_path / "out2" / "out2.h5"), tmp_path / "out2" / "figures"
+    assert cli(["plot", master, "--key", "-q"]) == 0  # figures from the file, no re-run
+    figs = sorted(path.name for path in figure_dir.iterdir())
     assert len(figs) == 5 and figs[0] == "01_wellhead.png" and "section" in figs[4]
+    for arguments in ([], ["--all"]):  # every figure is the default; --all is still accepted
+        shutil.rmtree(figure_dir)
+        assert cli(["plot", master, "-q", *arguments]) == 0
+        figs = sorted(path.stem.split("_", 1)[1] for path in figure_dir.iterdir())
+        assert {"schematic", "heat_sources", "pumping", "cooled_radius"} <= set(figs)
+        assert sum(name.startswith("section_") for name in figs) > 1
+    with pytest.raises(SystemExit):
+        cli(["plot", master, "--all", "--key"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli(["plot", "--help"])
+    help_text = capsys.readouterr().out
+    assert "--key" in help_text and "--all" not in help_text
     stored = read_results(tmp_path / "out2" / "out2.h5")["sections"]
     assert stored["attrs"] is not None and len(stored) > 1
     assert all(  # every section stored at the one requested time

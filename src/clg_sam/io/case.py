@@ -65,9 +65,13 @@ FIGURES = (
     "3d",
     "wellhead",
     "energy",
+    "storage_cycles",
+    "heat_sources",
+    "pumping",
     "well_profiles",
     "profiles",
     "sections",
+    "cooled_radius",
     "engine_agreement",
     "runtime",
 )
@@ -275,7 +279,7 @@ class OutputSpec:
 
     directory: Path
     formats: tuple[str, ...] = ()  # extra plain-text exports; the master .h5 file is always written
-    figures: tuple[str, ...] = ()
+    figures: tuple[str, ...] | str = ()  # names from FIGURES, or "key" (KEY_FIGURES, one rock section)
     figure_format: str = "png"
     viewer: bool = False
     report: bool = False
@@ -860,8 +864,6 @@ def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]
     out.used.add("figures")
     if figs == "all":
         figs = FIGURES
-    elif figs == "key":
-        figs = KEY_FIGURES
     elif figs in ("none", [], False):
         figs = ()
     elif isinstance(figs, list):
@@ -873,7 +875,7 @@ def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]
                 + (f" (did you mean '{close[0]}'?)" if close else f"; choose from {list(FIGURES)}")
             )
         figs = tuple(f for f in figs if f in FIGURES)
-    else:
+    elif figs != "key":  # "key" stays a name: it draws one rock section, a list of names all of them
         out.problems.append('\'output.figures\' must be "key", "all", "none" or a list of figure names')
         figs = FIGURES
     times = _output_times(out, base)
@@ -903,7 +905,7 @@ def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]
     spec = OutputSpec(
         directory=output_dir,
         formats=formats,
-        figures=tuple(figs),
+        figures=figs,
         figure_format=out.get("figure_format", "png", kind=str, choices=("png", "pdf", "svg")),
         viewer=out.get("html_viewer", False, kind=bool),
         report=out.get("report", False, kind=bool),

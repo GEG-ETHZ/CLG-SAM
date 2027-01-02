@@ -10,6 +10,37 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #13 — 2027-01-02: More figures
+
+Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/13).
+
+### Added
+
+- Four figures, drawn with `figures: "all"` or by name:
+  - `heat_sources` (`viz.plot_heat_sources`): heat flux along the hole, and heat rate and energy of
+    the injector, every lateral and the producer, or of the near-vertical and near-horizontal part
+    of a coaxial well.
+  - `pumping` (`viz.plot_pumping`): pressure loss split into friction and thermosiphon drive, pump
+    power, and heat gained against pumping energy. Surface equipment is not included.
+  - `cooled_radius` (`viz.plot_cooled_radius`): how far a temperature change of 1 K and 10 K
+    reaches into the rock.
+  - `storage_cycles` (`viz.plot_storage_cycles`): energy stored and recovered, and the recovery
+    ratio, per storage cycle. Left out for runs with fewer than two cycles.
+- `clg-sam plot --key` draws only the key figures.
+
+### Changed
+
+- `clg-sam plot` draws every figure by default, which takes longer than the key figures did.
+  `--all` is still accepted.
+- `figures: "all"`, and `"sections"` in a list of figures, draw every rock-section plane instead of
+  one cross-section. `figures: "key"` still draws one.
+- The section figures use colour bands (1, 2, 5, 10, ... K), so small changes far from the well are
+  visible. The bands end at the largest change of the borehole-wall temperature, so overshoots next
+  to a junction no longer hide the rest. The zoom on the
+  injector-toe junction stays smaller than the laterals, also after long runs.
+- In Python, `case.output.figures` is the text `"key"` for the key figures, no longer the tuple of
+  their names.
+
 ## PR #12 — 2027-01-01: Licence notices of the bundled Rust libraries
 
 Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/12).

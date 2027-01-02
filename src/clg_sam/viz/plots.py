@@ -24,12 +24,17 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeAlias, TypeVar
 
 import numpy as np
+from numpy.typing import NDArray
 
+from ..fluid_dynamics import GRAVITY, CellHydraulics, WellboreFluidSolver
 from ..geometry import CoaxialWell, FlowNetwork, MultilateralULoop, WellSection, along_hole_coordinate
 from ..io.case import DEFAULT_TIMES, TIME_UNITS, parse_time
+from ..properties import make_properties
 from .sections import (
     FloatArray,
     Section,
+    _element_at_fraction,
+    diffusion_length,
     evaluate_section,
     plan_section,
     vertical_section,
@@ -119,6 +124,11 @@ def _energy_unit(values_mwh: Iterable[float]) -> tuple[float, str]:
 def _number(value: float) -> str:
     """Short, readable number: thousands separators, at most one decimal."""
     return f"{value:,.0f}" if abs(value) >= 100 else f"{value:,.1f}"
+
+
+def _three_digits(value: float) -> str:
+    """Number with three significant digits, or whole with thousands separators from 100 on."""
+    return f"{value:,.0f}" if abs(value) >= 100 else f"{value:.3g}"
 
 
 def _series_label(base: str, name: str, several: bool) -> str:
@@ -243,6 +253,59 @@ def _element_along_hole(net: FlowNetwork, along_hole_distance: FloatArray) -> Fl
     return element_midpoints
 
 
+def _flow_path_stretches(net: FlowNetwork, along_hole_distance: FloatArray) -> list[tuple[str, float, float]]:
+    """(name, start, end) [m] along the flow path of the injector, the laterals and the producer."""
+    stretches: dict[str, tuple[float, float]] = {}
+    for branch in net.branches:
+        distances = along_hole_distance[_branch_nodes(net, branch)]
+        key = "laterals" if branch.name.startswith("lateral") else branch.name
+        low, high = stretches.get(key, (np.inf, -np.inf))
+        stretches[key] = (min(low, float(distances.min())), max(high, float(distances.max())))
+    return [(name, start, end) for name, (start, end) in stretches.items()]
+
+
+def _part_stretches(
+    net: FlowNetwork, parts: Sequence[tuple[str, NDArray[np.int64], str]], along_hole_distance: FloatArray
+) -> list[tuple[str, float, float]]:
+    """(name, start, end) [m] of every unbroken stretch of the parts of a coaxial well."""
+    cells = net.rock_element_cell
+    ends = np.sort(
+        along_hole_distance[np.stack([net.cell_upstream_node[cells], net.cell_downstream_node[cells]])],
+        axis=0,
+    )
+    name_of_element = np.empty(cells.size, dtype=object)
+    for name, elements, _ in parts:
+        name_of_element[elements] = name
+    stretches: list[tuple[str, float, float]] = []
+    for element in np.argsort(ends[0]):
+        name, start, end = name_of_element[element], float(ends[0, element]), float(ends[1, element])
+        if stretches and stretches[-1][0] == name:
+            start = stretches.pop()[1]
+        stretches.append((name, start, end))
+    return stretches
+
+
+def _mark_stretches(axes: Sequence[Axes], stretches: Sequence[tuple[str, float, float]]) -> None:
+    """Shade every second stretch of the hole in all panels; name each above the first panel, once."""
+    longest = {name: (start, end) for name, start, end in sorted(stretches, key=lambda s: s[2] - s[1])}
+    for index, (name, start, end) in enumerate(stretches):
+        if index % 2 == 1:
+            for panel in axes:
+                panel.axvspan(start, end, color="0.94", zorder=0, lw=0)
+        if longest[name] != (start, end):
+            continue
+        axes[0].text(
+            0.5 * (start + end),
+            1.01,
+            name,
+            transform=axes[0].get_xaxis_transform(),
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            color="0.3",
+        )
+
+
 # ---------------------------------------------------------------------------
 # geometry
 # ---------------------------------------------------------------------------
@@ -329,6 +392,7 @@ def plot_3d(
     return _finish(fig, path)
 
 
+_LINE_STYLES = ("-", "--", ":", "-.")  # of parallel laterals
 _LATERAL_COLORS = ("#ff7f0e", "#2ca02c", "#9467bd", "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#7f7f7f")
 
 
@@ -1237,6 +1301,422 @@ def plot_energy(results: Results, path: str | Path | None = None, *, engine: str
     return _finish(fig, path)
 
 
+def _well_parts(net: FlowNetwork) -> list[tuple[str, NDArray[np.int64], str]]:
+    """(name, rock elements, colour) of the parts of the well that exchange heat with the rock.
+
+    U-loops: every branch. A coaxial well has one rock contact; it is split into its near-vertical and
+    near-horizontal elements (inclination up to or above 45 degrees) when it has both.
+    """
+    if not net.topology.startswith("coaxial"):
+        parts = []
+        for branch, color in zip(net.branches, _branch_colors(net)):
+            elements = net.cell_rock_element[branch.cells]
+            if np.any(elements >= 0):
+                parts.append((branch.name, elements[elements >= 0], color))
+        return parts
+    segs = net.rock_segments
+    vertical_fraction = np.abs(segs.end[:, 2] - segs.start[:, 2]) / segs.length
+    near_vertical = (
+        vertical_fraction >= np.cos(np.radians(45.0)) - 1e-6
+    )  # a well held at 45 degrees: one part
+    if near_vertical.all() or not near_vertical.any():
+        return [("whole well", np.arange(segs.n_segments), _LATERAL_COLORS[0])]
+    return [
+        ("near-vertical part", np.flatnonzero(near_vertical), _LATERAL_COLORS[0]),
+        ("near-horizontal part", np.flatnonzero(~near_vertical), _LATERAL_COLORS[2]),
+    ]
+
+
+def _part_energy(
+    result: SimulationResult, parts: Sequence[tuple[str, NDArray[np.int64], str]]
+) -> list[tuple[str, FloatArray, bool]]:
+    """Energy from the rock [MWh] per part: ``(name, energy of every part, shares are meaningful)``.
+
+    One entry for the whole run; two, the steps that heat the rock and those that cool it, when both
+    exchange at least 1 % of the energy. Shares of a total mean nothing where parts have opposite
+    signs or cancel to almost zero.
+    """
+    length = result.network.rock_segments.length
+    step_energy = np.array(  # [parts, steps]
+        [result.rock_heat_flux[:, e] @ length[e] * result.step_length / 3.6e9 for _, e, _ in parts]
+    )
+    charging = result.rock_heat_flow < 0
+    exchanged = np.abs(step_energy.sum(0))
+    groups = [("whole run", np.ones(charging.size, dtype=bool))]
+    if 0.01 * exchanged.sum() < exchanged[charging].sum() < 0.99 * exchanged.sum():
+        groups = [("while the rock is cooled", ~charging), ("while the rock is heated", charging)]
+    out = []
+    for name, steps in groups:
+        energy = step_energy[:, steps].sum(1)
+        one_sign = bool(np.all(energy >= 0) or np.all(energy <= 0))
+        near_zero = abs(energy.sum()) <= 0.05 * np.abs(step_energy[:, steps]).sum()
+        out.append((name, energy, len(parts) > 1 and one_sign and not near_zero))
+    return out
+
+
+def _part_energy_bars(
+    ax: Axes, result: SimulationResult, parts: Sequence[tuple[str, NDArray[np.int64], str]]
+) -> None:
+    """Energy from the rock per part as horizontal bars, with the shares where they are meaningful."""
+    groups = _part_energy(result, parts)
+    factor, unit = _energy_unit(energy for _, energies, _ in groups for energy in energies)
+    bar_height = 0.72 / len(groups)
+    rows = np.arange(len(parts))
+    for group_index, (_, energies, meaningful) in enumerate(groups):
+        positions = rows + (group_index - 0.5 * (len(groups) - 1)) * bar_height
+        ax.barh(positions, energies / factor, 0.92 * bar_height, color=[color for _, _, color in parts], lw=0)
+        for position, energy in zip(positions, energies):
+            share = f" ({100 * energy / energies.sum():.0f} %)" if meaningful else ""
+            ax.annotate(
+                f"{_three_digits(energy / factor)}{share}",
+                (energy / factor, position),
+                textcoords="offset points",
+                xytext=(4 if energy >= 0 else -4, 0),
+                ha="left" if energy >= 0 else "right",
+                va="center",
+                fontsize=8.5,
+            )
+    ax.axvline(0, color="0.2", lw=0.8)
+    ax.margins(x=0.32)
+    ax.set_yticks(rows, [name for name, _, _ in parts])
+    ax.set_ylim(len(parts) - 0.4, -0.6)
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel(f"energy from the rock [{unit}]" + (" (< 0: stored)" if len(groups) > 1 else ""))
+    ax.set_title(
+        "energy of each part"
+        if len(groups) == 1
+        else "energy while the rock is cooled (upper), heated (lower)"
+    )
+
+
+@_styled
+def plot_heat_sources(
+    results: Results,
+    path: str | Path | None = None,
+    *,
+    times: Times = "auto",
+    engine: str | None = None,
+) -> Figure:
+    """Where the heat comes from: heat flux along the hole, heat rate and energy of each well part.
+
+    Parts of a U-loop: injector, every lateral, producer. Coaxial wells: the near-vertical and the
+    near-horizontal part (split at 45 degrees inclination), if the well has both. The parts add up to
+    ``rock_heat_flow``. The energy of steps that heat the rock and of steps that cool it is shown
+    apart; percentages are left out where parts have opposite signs or the total is near zero.
+    ``times`` as in :func:`snapshot_times`.
+    """
+    plt = _plt()
+    from matplotlib.lines import Line2D
+
+    result = _one(results, engine)
+    net = result.network
+    parts = _well_parts(net)
+    is_coaxial = net.topology.startswith("coaxial")
+    along_hole_distance = along_hole_coordinate(net)
+    element_along_hole = _element_along_hole(net, along_hole_distance)
+    snapshots = _snapshots(result, None, times)
+    colors = _time_colors(len(snapshots))
+    time_scale, time_label = _time_axis(result)
+    fig = plt.figure(figsize=(14, 9.4 + 0.25 * max(len(parts) - 6, 0)))
+    grid = fig.add_gridspec(2, 2, hspace=0.34, wspace=0.36)
+    flux_ax, rate_ax, energy_ax = (fig.add_subplot(cell) for cell in (grid[0, :], grid[1, 0], grid[1, 1]))
+
+    if is_coaxial:
+        _mark_stretches([flux_ax], _part_stretches(net, parts, along_hole_distance))
+        lines = [np.arange(net.rock_segments.n_segments)]  # one continuous line along the well
+    else:
+        _mark_stretches([flux_ax], _flow_path_stretches(net, along_hole_distance))
+        lines = [elements for _, elements, _ in parts]
+    for (step, _), color in zip(snapshots, colors):
+        for elements in lines:
+            flux_ax.plot(
+                element_along_hole[elements], result.rock_heat_flux[step - 1, elements], color=color, lw=1.4
+            )
+    flux_ax.axhline(0, color="0.2", lw=0.7)
+    flux_ax.set_xlim(0, float(along_hole_distance.max()))
+    flux_ax.set_xlabel("measured depth [m]" if is_coaxial else "distance along the flow path [m]")
+    flux_ax.set_ylabel("heat flux rock \N{RIGHTWARDS ARROW} fluid [W/m]")
+
+    time = result.time / time_scale
+    lateral_index = 0
+    for name, elements, color in parts:
+        line_style = "-"
+        if name.startswith("lateral"):  # equal laterals lie on top of each other: styles keep all visible
+            line_style = _LINE_STYLES[lateral_index % 4]
+            lateral_index += 1
+        heat_rate = result.rock_heat_flux[:, elements] @ net.rock_segments.length[elements]
+        rate_ax.plot(time, heat_rate / 1e6, line_style, color=color, lw=1.4, label=name)
+    if len(parts) > 1:
+        rate_ax.plot(time, result.rock_heat_flow / 1e6, color="0.15", lw=1.0, label="all parts")
+    rate_ax.axhline(0, color="0.2", lw=0.7)
+    rate_ax.set_xlim(0, time[-1])
+    rate_ax.set_xlabel(time_label)
+    rate_ax.set_ylabel("heat rate rock \N{RIGHTWARDS ARROW} fluid [MW]")
+    rate_ax.set_title("heat rate of each part (< 0: rock heated)")
+    _shade_periods(rate_ax, result, time_scale=time_scale)
+    rate_ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=4, frameon=False)  # below the panel
+    _part_energy_bars(energy_ax, result, parts)
+    _header(
+        fig,
+        f"Where the heat comes from: {net.topology}",
+        subtitle="percentages: share of all parts, left out where parts have opposite signs or cancel out",
+        handles=[Line2D([], [], color=color, lw=2.2) for color in colors],
+        labels=[label for _, label in snapshots],
+    )
+    return _finish(fig, path)
+
+
+MAX_SPLIT_STEPS = 150  # time steps at which plot_pumping evaluates the fluid density along the loop
+
+
+def _thermosiphon_drive(result: SimulationResult, steps: Iterable[int]) -> FloatArray:
+    """Pressure gain [Pa] from the inlet to the outlet by the weight of the fluid columns alone.
+
+    The solver's own pressure march with the gravity term only, so parallel laterals are averaged as
+    in the simulation and ``friction and acceleration loss = pressure loss + drive`` holds.
+    """
+    net, config = result.network, result.config
+    properties = make_properties(config.periods[0].fluid, config.property_backend)  # one fluid per run
+    solver = WellboreFluidSolver(net, config.solver)
+    zero = np.zeros(net.n_cells)
+    drive = []
+    for step in steps:
+        density = properties.density(result.node_pressure[step], result.node_temperature[step])
+        mean_density = 0.5 * (density[net.cell_upstream_node] + density[net.cell_downstream_node])
+        gravity_pressure_drop = mean_density * GRAVITY * net.cell_elevation_change
+        hydraulics = CellHydraulics(mean_density, zero, zero, zero, gravity_pressure_drop, zero, zero)
+        drive.append(solver.march_pressure(hydraulics, 0.0)[net.outlet_node])
+    return np.array(drive)
+
+
+def _legend_above_lines(ax: Axes, ncol: int) -> None:
+    """One-row legend inside the top of the panel, with room made for it above the lines."""
+    low, high = ax.get_ylim()
+    ax.set_ylim(low, high + 0.2 * (high - low))
+    ax.legend(loc="upper left", ncol=ncol)
+
+
+def _pump_power(result: SimulationResult, pump_efficiency: float) -> FloatArray:
+    """Pump power [W] per step: inlet volume flow x pressure loss / efficiency; 0 if there is no loss."""
+    config = result.config
+    properties = make_properties(config.periods[0].fluid, config.property_backend)
+    states, state_of_step = np.unique(
+        np.column_stack([result.inlet_pressure, result.inlet_temperature]), axis=0, return_inverse=True
+    )
+    inlet_density = properties.density(states[:, 0], states[:, 1])[state_of_step.ravel()]
+    pressure_loss = np.maximum(result.inlet_pressure - result.outlet_pressure, 0.0)
+    power: FloatArray = result.mass_flow / inlet_density * pressure_loss / pump_efficiency
+    return power
+
+
+@_styled
+def plot_pumping(
+    results: Results,
+    path: str | Path | None = None,
+    *,
+    pump_efficiency: float = 1.0,
+    engine: str | None = None,
+) -> Figure:
+    """Pressure loss of the loop, pump power, and heat gained against pumping energy.
+
+    Top: the pressure loss (inlet minus outlet pressure) is the friction and acceleration loss minus the
+    thermosiphon drive, the difference between the weights of the down- and up-flowing columns.
+    The split needs the fluid density along the whole loop, so it is evaluated at up to
+    ``MAX_SPLIT_STEPS`` time steps (dots). Middle: pump power = volume flow at the inlet density x
+    pressure loss / ``pump_efficiency``; zero while the thermosiphon drives the loop. Bottom: cumulative
+    heat gained by the fluid between inlet and outlet, pumping energy and heat minus pumping energy.
+    Surface equipment (heat exchanger, pipes) is not included. Shut-in steps are left out of the
+    pressure panel.
+    """
+    if not 0 < pump_efficiency <= 1:
+        raise ValueError(f"pump_efficiency must be above 0 and at most 1, got {pump_efficiency}")
+    plt = _plt()
+    result = _one(results, engine)
+    time_scale, time_label = _time_axis(result)
+    time = result.time / time_scale
+    flowing = result.mass_flow > 0
+    pressure_loss = np.where(flowing, result.inlet_pressure - result.outlet_pressure, np.nan)
+    flowing_steps = np.flatnonzero(flowing)
+    stretches = np.split(flowing_steps, np.flatnonzero(np.diff(flowing_steps) > 1) + 1)
+    per_stretch = max(2, MAX_SPLIT_STEPS // len(stretches))  # first and last step of each, if possible
+    split_steps = np.array(
+        _pick([step for stretch in stretches for step in _pick(stretch, per_stretch)], MAX_SPLIT_STEPS),
+        dtype=int,
+    )
+    drive = _thermosiphon_drive(result, split_steps)
+    # a shut-in between two evaluated steps breaks the lines
+    shut_in_steps = np.cumsum(~flowing)[split_steps]
+    breaks = np.flatnonzero(np.diff(shut_in_steps)) + 1
+    split_time = np.insert(time[split_steps], breaks, np.nan)
+    split_drive = np.insert(drive, breaks, np.nan)
+    split_friction = np.insert(pressure_loss[split_steps] + drive, breaks, np.nan)
+
+    power = _pump_power(result, pump_efficiency)
+    heat = np.cumsum(result.fluid_heat_flow * result.step_length) / 3.6e9  # MWh
+    pumping = np.cumsum(power * result.step_length) / 3.6e9
+    factor, unit = _energy_unit(np.concatenate([heat, pumping]))
+
+    heights = [1.0, 1.0 if power.any() else 0.12, 1.0]  # no pump power: only a strip that says so
+    fig, axes = plt.subplots(
+        3,
+        1,
+        figsize=(12, 3.5 * sum(heights)),
+        sharex=True,
+        gridspec_kw={"hspace": 0.24 * 3 / sum(heights), "height_ratios": heights},
+    )
+    pressure_ax, power_ax, energy_ax = axes
+    # many short periods: the evaluated steps are too few to be joined by lines
+    joined = len(result.period_names) <= MANY_PERIODS
+    dots: dict[str, Any] = {"marker": ".", "ms": 4, "lw": 1.2, "ls": "-" if joined else "none"}
+    pressure_ax.plot(
+        split_time, split_friction / 1e5, color="#ff7f0e", label="friction and acceleration loss", **dots
+    )
+    pressure_ax.plot(split_time, split_drive / 1e5, color="#2ca02c", label="thermosiphon drive", **dots)
+    pressure_ax.plot(time, pressure_loss / 1e5, color="0.15", label="pressure loss = friction - drive")
+    pressure_ax.set_ylabel("pressure [bar]")
+    pressure_ax.set_title("pressure loss of the loop, inlet - outlet (< 0: the thermosiphon drives the loop)")
+    power_ax.plot(time, power / 1e3, color="#6a3d9a")
+    headroom = 1.5 if len(result.period_names) > 1 else 1.15  # for the period names
+    power_ax.set_ylim(0, max(headroom * float(power.max()) / 1e3, 1.0))
+    if power.any():
+        power_ax.set_ylabel("pump power [kW]")
+    else:
+        power_ax.set_yticks([0])
+    power_ax.set_title(
+        f"pump power at pump efficiency {pump_efficiency:g}"
+        + (
+            ""
+            if power.any()
+            else ": none needed, the thermosiphon drives the loop"
+            if flowing.any()
+            else ": no flow"
+        )
+    )
+    for values, color, style, label in (
+        (heat, "#c44e00", "-", "heat gained"),
+        (pumping, "#6a3d9a", "-", "pumping energy"),
+        (heat - pumping, "0.15", "--", "heat - pumping"),
+    ):
+        energy_ax.plot(
+            time,
+            values / factor,
+            style,
+            color=color,
+            label=f"{label}: {_three_digits(values[-1] / factor + 0.0)} {unit}",
+        )
+    energy_ax.set_ylabel(f"cumulative energy [{unit}]")
+    energy_ax.set_title(
+        "heat gained by the fluid between inlet and outlet"
+        + (" (< 0: put into the ground)" if heat.min() < -0.01 * np.abs(heat).max() else "")
+        + " and pumping energy; totals in the legend"
+    )
+    energy_ax.set_xlabel(time_label)
+    energy_ax.set_xlim(0, time[-1])
+    for panel in axes:
+        panel.axhline(0, color="0.2", lw=0.7)
+        _shade_periods(panel, result, label=panel is power_ax, time_scale=time_scale)
+    for panel in (pressure_ax, energy_ax):
+        _legend_above_lines(panel, ncol=3)
+    _header(
+        fig,
+        f"Pressure and pumping: {result.network.topology}",
+        subtitle="wells only, surface equipment not included; heat and pumping work are different forms of "
+        "energy: their difference compares amounts, not value",
+    )
+    return _finish(fig, path)
+
+
+def _storage_cycles(result: SimulationResult) -> list[tuple[float, float]]:
+    """(energy stored, energy recovered) [MWh] of every storage cycle.
+
+    A cycle starts with a period that charges the rock after one that does not, or with a charging
+    first period. Periods that put in less than 1 % of the largest period energy (a wait, say)
+    do not count as charging. Periods before the first cycle belong to none.
+    """
+    period_energy = np.bincount(
+        result.period, result.rock_heat_flow * result.step_length / 3.6e9, len(result.period_names)
+    )
+    charges = period_energy < -0.01 * np.abs(period_energy).max()
+    starts = np.flatnonzero(charges & ~np.concatenate([[False], charges[:-1]]))
+    return [
+        (float(-cycle[cycle < 0].sum()), float(cycle[cycle > 0].sum()))
+        for cycle in np.split(period_energy, starts)[1:]
+    ]
+
+
+@_styled
+def plot_storage_cycles(
+    results: Results, path: str | Path | None = None, *, engine: str | None = None
+) -> Figure | None:
+    """Energy stored and recovered in every storage cycle, and the recovery ratio of each.
+
+    A cycle starts with a period that charges the rock after one that does not (or with the first
+    period). Returns None, and writes no file, for a run with fewer than two cycles:
+    :func:`plot_energy` shows those. A last cycle without extraction has no recovery ratio yet.
+    """
+    plt = _plt()
+    result = _one(results, engine)
+    cycles = _storage_cycles(result)
+    if len(cycles) < 2:
+        return None
+    stored, recovered = np.array(cycles).T
+    ratio = recovered / stored
+    unfinished = bool(ratio[-1] < 0.01)
+    if unfinished:
+        ratio[-1] = np.nan
+    factor, unit = _energy_unit(stored)
+    numbers = np.arange(1, len(cycles) + 1)
+    written = len(cycles) <= 12  # more cycles: no room for a value on every bar
+    fig, (energy_ax, ratio_ax) = plt.subplots(
+        2,
+        1,
+        figsize=(min(max(1.3 * len(cycles) + 3.5, 8.0), 15.0), 7.0),
+        sharex=True,
+        gridspec_kw={"height_ratios": [1.5, 1.0], "hspace": 0.24},
+    )
+    for side, values, color, label in (
+        (-0.5, stored, INLET_COLOR, "stored in the rock"),
+        (0.5, recovered, OUTLET_COLOR, "recovered from the rock"),
+    ):
+        bars = energy_ax.bar(numbers + 0.38 * side, values / factor, 0.36, color=color, label=label)
+        if written:
+            energy_ax.bar_label(bars, [_number(v / factor) for v in values], padding=2, fontsize=8.5)
+    energy_ax.margins(y=0.14)
+    energy_ax.set_ylabel(f"energy [{unit}]")
+    energy_ax.set_title("energy of each cycle")
+    energy_ax.grid(axis="x", visible=False)
+    ratio_ax.plot(numbers, ratio, "o-", color="#8c510a", ms=6 if written else 3)
+    if written:
+        for number, value in zip(numbers, ratio):
+            if np.isfinite(value):
+                ratio_ax.annotate(
+                    f"{value:.2f}",
+                    (number, value),
+                    textcoords="offset points",
+                    xytext=(0, 7),
+                    ha="center",
+                    fontsize=9,
+                )
+    ratio_ax.set_ylim(0, 1.25 * max(1.0, float(np.nanmax(ratio, initial=0.0))))
+    ratio_ax.set_xlim(0.4, len(cycles) + 0.6)
+    ratio_ax.axhline(1.0, color="0.5", lw=0.9, ls="--")
+    ratio_ax.set_title("recovery ratio: recovered / stored in the same cycle")
+    ratio_ax.set_ylabel("recovery ratio [-]")
+    ratio_ax.set_xlabel("storage cycle")
+    ratio_ax.grid(axis="x", visible=False)
+    if written:
+        ratio_ax.set_xticks(numbers)
+    _header(
+        fig,
+        f"Storage cycles: {result.network.topology}",
+        subtitle="a cycle starts when a period begins to charge the rock"
+        + ("; the last cycle has no extraction yet" if unfinished else ""),
+        handles=energy_ax.get_legend_handles_labels()[0],
+        labels=energy_ax.get_legend_handles_labels()[1],
+    )
+    return _finish(fig, path)
+
+
 # ---------------------------------------------------------------------------
 # along-hole and well profiles
 # ---------------------------------------------------------------------------
@@ -1344,26 +1824,7 @@ def plot_profiles(
     fig, axes = plt.subplots(3, 1, figsize=(12, 10.5), sharex=True, gridspec_kw={"hspace": 0.18})
     colors = _time_colors(len(steps))
     if not is_coaxial:  # name the stretches of the flow path: injector, laterals, producer
-        stretches: dict[str, list[float]] = {}
-        for branch in net.branches:
-            distances = along_hole_distance[_branch_nodes(net, branch)]
-            key = "laterals" if branch.name.startswith("lateral") else branch.name
-            low, high = stretches.get(key, [np.inf, -np.inf])
-            stretches[key] = [min(low, float(distances.min())), max(high, float(distances.max()))]
-        for index, (name, (start, end)) in enumerate(stretches.items()):
-            for panel in axes:
-                if index % 2 == 1:
-                    panel.axvspan(start, end, color="0.94", zorder=0, lw=0)
-            axes[0].text(
-                0.5 * (start + end),
-                1.01,
-                name,
-                transform=axes[0].get_xaxis_transform(),
-                ha="center",
-                va="bottom",
-                fontsize=9,
-                color="0.3",
-            )
+        _mark_stretches(axes, _flow_path_stretches(net, along_hole_distance))
     for k, step in enumerate(steps):
         color = colors[k]
         node_temperature, node_pressure = result.node_temperature[step - 1], result.node_pressure[step - 1]
@@ -1671,8 +2132,13 @@ def plot_section(
 
     ``times`` or ``steps`` as in :func:`plot_profiles`; precomputed ``fields`` (from
     :func:`section_fields`, for the same times) can be passed to avoid evaluating them twice.
+    The colours are bands (1, 2, 5, 10, ... K), so that small changes far from the well stay visible.
+    They end at the largest change of the borehole-wall temperature up to the last time drawn: the
+    rock cannot change more, but the field can overshoot next to a junction of wells.
     """
     plt = _plt()
+    from matplotlib.colors import BoundaryNorm
+
     result = _one(results, engine)
     snapshots = _snapshots(result, steps, times)
     steps = [step for step, _ in snapshots]
@@ -1689,13 +2155,18 @@ def plot_section(
         )
         or 1e-6
     )
+    wall_change = result.rock_wall_temperature[: max(steps)] - result.config.rock.initial_temperature(
+        result.network.rock_segments.midpoint[:, 2]
+    )
+    wall_span = float(np.max(np.abs(wall_change)))
+    norm = BoundaryNorm(_change_bounds(min(span, wall_span or span)), ncolors=256, extend="both")
     n_panels = len(steps)
     u_coordinates, v_coordinates = section.u_coordinates, section.v_coordinates
     tall = (np.ptp(v_coordinates) / max(np.ptp(u_coordinates), 1e-9)) > 3
     figsize = (2.6 * n_panels + 1.5, 7.5) if tall else (4.6 * n_panels + 1, 4.2)
     fig, axes = plt.subplots(1, n_panels, figsize=figsize, squeeze=False, sharey=True)
     for ax, (step, label), disturbance in zip(axes[0], snapshots, temperature_disturbances):
-        im = ax.pcolormesh(grid_u, grid_v, disturbance, cmap="RdBu_r", vmin=-span, vmax=span, shading="auto")
+        im = ax.pcolormesh(grid_u, grid_v, disturbance, cmap="RdBu_r", norm=norm, shading="auto")
         for overlay_u, overlay_v in section.overlay:
             ax.plot(overlay_u, overlay_v, "k-", lw=0.7)
         ax.set_xlim(u_coordinates.min(), u_coordinates.max())
@@ -1707,9 +2178,177 @@ def plot_section(
         ax.grid(False)
     axes[0][0].set_ylabel(section.ylabel)
     _header(fig, f"Rock temperature: {section.title}")  # before the colour bar takes its space
-    cb = fig.colorbar(im, ax=list(axes[0]), shrink=0.9, pad=0.02)
+    cb = fig.colorbar(im, ax=list(axes[0]), shrink=0.9, pad=0.02, ticks=norm.boundaries)
     cb.set_label("rock temperature - undisturbed rock [K]")
     cb.outline.set_visible(False)
+    return _finish(fig, path)
+
+
+# temperature changes [K] whose reach plot_cooled_radius draws, and their colours
+CHANGE_THRESHOLDS = {1.0: "#ff7f0e", 10.0: "#6a3d9a"}
+
+
+def _reach(radius: FloatArray, temperature_change: FloatArray, threshold: float) -> float:
+    """Outermost radius [m] where ``|temperature_change|`` is ``threshold``; NaN if it is never reached."""
+    reached = np.flatnonzero(np.abs(temperature_change) >= threshold)
+    if not reached.size:
+        return float("nan")
+    last = int(reached[-1])
+    if last == radius.size - 1:
+        return float(radius[-1])
+    inner, outer = np.sign(temperature_change[last]) * temperature_change[last : last + 2]
+    fraction = (inner - threshold) / (inner - outer)  # linear in ln(radius)
+    return float(radius[last] * (radius[last + 1] / radius[last]) ** fraction)
+
+
+def _radial_lines(result: SimulationResult) -> list[tuple[str, int, FloatArray]]:
+    """(name, rock element, unit direction into the rock) of the lines drawn by plot_cooled_radius.
+
+    The line starts at the middle of every lateral, of the horizontal part of a coaxial well, or of the
+    whole well if it has none. It is perpendicular to the well: straight down from a horizontal one,
+    or up or sideways if another lateral lies that way.
+    """
+    net = result.network
+    segs = net.rock_segments
+    laterals = [b for b in net.branches if b.name.startswith("lateral")]
+    if laterals:
+        picks = [(b.name, _element_at_fraction(result, b, 0.5)) for b in laterals]
+        own_elements = [net.cell_rock_element[b.cells] for b in laterals]
+    else:
+        name, elements, _ = _well_parts(net)[-1]  # the near-horizontal part comes last
+        part_length = np.cumsum(segs.length[elements])
+        picks = [(name, int(elements[np.searchsorted(part_length, 0.5 * part_length[-1])]))]
+        own_elements = [np.arange(segs.n_segments)]
+    lateral_elements = np.concatenate(own_elements)
+    lines = []
+    for (name, element), own in zip(picks, own_elements):
+        axis = (segs.end[element] - segs.start[element]) / segs.length[element]
+        reference = np.array([0.0, 0.0, -1.0]) if abs(axis[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        down = reference - (reference @ axis) * axis
+        down /= np.linalg.norm(down)
+        side = np.cross(axis, down)
+        others = segs.midpoint[np.setdiff1d(lateral_elements, own)]
+        direction = down
+        if others.size:
+            start = segs.midpoint[element]
+            spacing = float(np.linalg.norm(others - start, axis=1).min())
+            for direction in (down, -down, side, -side):  # the first that leads away from the others
+                if np.linalg.norm(others - start - spacing * direction, axis=1).min() >= spacing:
+                    break
+        lines.append((name, element, direction))
+    return lines
+
+
+def _radius_steps(result: SimulationResult, max_steps: int = 40) -> list[int]:
+    """Completed-step counts for a curve over time: every period's end and denser after its start."""
+    period_ends = result.period_end_steps()
+    per_period = max_steps // len(period_ends)
+    if per_period < 2:
+        return _pick(period_ends, max_steps)
+    steps: set[int] = set()
+    start = 0.0
+    for end_step in period_ends:
+        end = float(result.time[end_step - 1])
+        targets = start + (end - start) * (np.arange(1, per_period + 1) / per_period) ** 2
+        steps.update(int(np.argmin(np.abs(result.time - target))) + 1 for target in targets)
+        start = end
+    return sorted(steps)
+
+
+@_styled
+def plot_cooled_radius(
+    results: Results,
+    path: str | Path | None = None,
+    *,
+    times: Times = "auto",
+    engine: str | None = None,
+) -> Figure:
+    """How far the temperature change (cooling or heating) reaches into the rock.
+
+    Taken at the middle of every lateral (coaxial: of the near-horizontal part, else of the well), along
+    a line perpendicular to the well that avoids the other laterals (straight down from laterals at one
+    depth). Left: the radius from the well axis where the rock is 1 K and 10 K away from its
+    undisturbed temperature, over time; the outermost one if there are several, none where the
+    change is never reached. Right: the temperature change against the radius at ``times`` (as in
+    :func:`snapshot_times`).
+    """
+    plt = _plt()
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
+
+    result = _one(results, engine)
+    segs = result.network.rock_segments
+    lines = _radial_lines(result)
+    snapshots = _snapshots(result, None, times)
+    radius_steps = _radius_steps(result)
+    radii = [
+        np.geomspace(segs.radius[element], 4.0 * diffusion_length(result) + segs.radius[element], 80)
+        for _, element, _ in lines
+    ]
+    # the rock model takes sqrt(offset^2 + borehole radius^2) as the distance to a well axis
+    # (docs/ENGINE_SPEC.md): this offset gives the temperature at the true radius, also at the wall
+    points = np.vstack(
+        [
+            segs.midpoint[element] + np.sqrt(r**2 - r[0] ** 2)[:, None] * direction
+            for (_, element, direction), r in zip(lines, radii)
+        ]
+    )
+    undisturbed = result.config.rock.initial_temperature(points[:, 2])
+    # one evaluation per time, for all lines together: {step: temperature change [lines, radii]}
+    changes = {
+        step: (result.rock_temperature(points, step) - undisturbed).reshape(len(lines), -1)
+        for step in sorted({*radius_steps, *(step for step, _ in snapshots)})
+    }
+
+    time_scale, time_label = _time_axis(result)
+    fig, (reach_ax, profile_ax) = plt.subplots(1, 2, figsize=(14, 6.2), gridspec_kw={"wspace": 0.2})
+    time = np.array([result.time[step - 1] for step in radius_steps]) / time_scale
+    for threshold, color in CHANGE_THRESHOLDS.items():
+        reach = np.array(  # [lines, times]
+            [[_reach(r, changes[step][i], threshold) for step in radius_steps] for i, r in enumerate(radii)]
+        )
+        label = f"{threshold:g} K change" + ("" if np.isfinite(reach).any() else ": never reached")
+        for i in range(len(lines)):
+            reach_ax.plot(
+                time, reach[i], _LINE_STYLES[i % 4], marker=".", ms=4, color=color, label=None if i else label
+            )
+    reach_ax.set_xlim(0, float(result.time[-1]) / time_scale)
+    reach_ax.set_ylim(bottom=0)
+    reach_ax.set_xlabel(time_label)
+    reach_ax.set_ylabel("radius from the well axis [m]")
+    reach_ax.set_title("reach of the temperature change (cooling or heating)")
+    _shade_periods(reach_ax, result, time_scale=time_scale)
+    _legend_above_lines(reach_ax, ncol=2)
+
+    time_colors = _time_colors(len(snapshots))
+    for (step, _), color in zip(snapshots, time_colors):
+        for i in range(len(lines)):
+            profile_ax.plot(radii[i], changes[step][i], _LINE_STYLES[i % 4], color=color, lw=1.4)
+    profile_ax.axhline(0, color="0.2", lw=0.7)
+    profile_ax.set_xscale("log")
+    profile_ax.xaxis.set_major_locator(LogLocator(subs=(1.0, 2.0, 5.0)))
+    profile_ax.xaxis.set_minor_formatter(NullFormatter())
+    profile_ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
+    profile_ax.set_xlim(min(float(r[0]) for r in radii), max(float(r[-1]) for r in radii))
+    profile_ax.set_xlabel("radius from the well axis [m] (starts at the borehole wall)")
+    profile_ax.set_ylabel("rock temperature - undisturbed rock [K]")
+    profile_ax.set_title("temperature change against the radius")
+    handles = [Line2D([], [], color=color, lw=2.2) for color in time_colors]
+    labels = [label for _, label in snapshots]
+    if len(lines) > 1:
+        style_names = ("solid", "dashed", "dotted", "dash-dot")
+        handles += [Line2D([], [], color="0.2", ls=_LINE_STYLES[i % 4]) for i in range(len(lines))]
+        labels += [f"({style_names[i % 4]} line) {name}" for i, (name, _, _) in enumerate(lines)]
+    name = lines[0][0]
+    place = "each lateral" if len(lines) > 1 else name if name.startswith("lateral") else f"the {name}"
+    _header(
+        fig,
+        f"How far the temperature change reaches into the rock: {result.network.topology}",
+        subtitle=f"at the middle of {place}, perpendicular to the well"
+        + (" and away from the other laterals" if len(lines) > 1 else ""),
+        handles=handles,
+        labels=labels,
+    )
     return _finish(fig, path)
 
 

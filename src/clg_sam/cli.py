@@ -3,7 +3,7 @@
 clg-sam init my_case.yaml [--type u-loop|coaxial]   annotated input template
 clg-sam check my_case.yaml                          validate, print the case summary
 clg-sam run my_case.yaml [--output DIR]             simulate, write output/my_case/my_case.h5
-clg-sam plot output/my_case/my_case.h5 [--all]      figures from the saved results (no re-run)
+clg-sam plot output/my_case/my_case.h5 [--key]      figures from the saved results (no re-run)
 clg-sam benchmark [options]                         Rust engine benchmark
 """
 
@@ -91,7 +91,7 @@ def _plot(args: argparse.Namespace) -> int:
     full_report(
         results,
         out,
-        figures="all" if args.all else "key",
+        figures="key" if args.key else "all",
         times=_stored_times(args.file),
         figure_format=args.format,
         kernel_benchmark=False,
@@ -131,7 +131,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     command.set_defaults(fn=_run)
     command = sub.add_parser("plot", help="draw figures from a saved .h5 result file")
     command.add_argument("file")
-    command.add_argument("--all", action="store_true", help="every figure (default: the key figures)")
+    choice = command.add_mutually_exclusive_group()
+    choice.add_argument("--key", action="store_true", help="only the key figures (default: every figure)")
+    # the default; still accepted, so that existing commands work
+    choice.add_argument("--all", action="store_true", help=argparse.SUPPRESS)
     command.add_argument("--format", choices=("png", "pdf", "svg"), default="png")
     command.add_argument("-q", "--quiet", action="store_true")
     command.set_defaults(fn=_plot)

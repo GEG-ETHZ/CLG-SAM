@@ -44,14 +44,25 @@ from clg_sam import viz
 | 3D well paths coloured by **fluid** temperature | `viz.plot_3d(results, "3d.png")` | `quantity="wall"` for rock-wall temperature; `step=` (default: end); `engine` |
 | Wellhead conditions: inlet/outlet temperature and pressure, thermal power, thermosiphon Δp, cumulative energy, mass flow, flow share of each lateral | `viz.plot_wellhead(results, "wellhead.png")` | all engines (or cases) overlaid, named in the labels only when there are several |
 | Energy stored and extracted per period, and the recovery ratio; a single period longer than two years: per year | `viz.plot_energy(results, "energy.png")` | `engine` |
+| **Storage cycles**: energy stored and recovered in every cycle, and the recovery ratio of each. A cycle starts with a period that charges the rock after one that does not (or with the first period) | `viz.plot_storage_cycles(results, "cycles.png")` | `engine`. Returns `None` and writes no file when the run has fewer than two cycles (see below) |
+| **Heat sources**: heat flux along the hole at several times, heat rate of each part of the well over time, and the energy and share of each part. Parts: injector, every lateral, producer; coaxial: near-vertical and near-horizontal part | `viz.plot_heat_sources(results, "heat_sources.png")` | `times=` (see below); `engine` |
+| **Pressure and pumping**: pressure loss of the loop split into friction and thermosiphon drive, pump power, and cumulative heat gained against pumping energy | `viz.plot_pumping(results, "pumping.png")` | `pump_efficiency=` (default 1.0); `engine` |
 | **Well profiles**: P and T of the injector and producer versus depth, and along every lateral (with its flow share); coaxial: both channels versus measured depth | `viz.plot_well_profiles(results, "well_profiles.png")` | `times=` (see below); `engine` |
 | Profiles along the hole: fluid T, rock-wall T, geotherm, heat flux, pressure, with the injector, laterals and producer marked | `viz.plot_profiles(results, "profiles.png")` | `times=` (see below); `engine` |
 | Rock-temperature disturbance on a section plane | `viz.plot_section(results, section, "section.png")` | `times=`, `fields=`, `engine` (see §3) |
+| **Cooled (or heated) radius**: how far a temperature change of 1 K and 10 K reaches into the rock over time, and the change against the radius at several times, at the middle of every lateral (coaxial: of the near-horizontal part, else of the well) | `viz.plot_cooled_radius(results, "radius.png")` | `times=` (see below); `engine` |
 | **Engine agreement**: Rust vs NumPy-reference differences | `viz.plot_engine_agreement(results, "agreement.png")` | `reference="NumPy"` |
 | **Engine run time**: Rust vs NumPy reference | `viz.plot_runtime(results, "runtime.png", kernels=viz.benchmark_engines(results))` | see below |
 | **Comparison with NREL SBT** (or any reference): production temperature, CLG-SAM as a line, the reference as markers, and their difference | `viz.plot_reference_comparison(results, ref, "nrel.png")` | `ref = {"time_s", "outlet_temperature_C"}`, e.g. from `nrel_reference` (below); `label` |
 
-**Times of the profile and section figures.** `times="auto"` (the default) draws 1 day, 1 month, 6 months, 1 year and 10 years, as far as the run goes, and the end of the run. Other choices: `"period_ends"`, `"end"`, or a list of times, as days or with a unit (hour, day, week, month, year), e.g. `times=[5, "6 months", "2 years"]`. Each time is taken at the nearest time step and keeps its name when that step lies within 10 % of it; `viz.snapshot_times(results, times)` lists the steps and names. `steps=` (completed time steps) can be given instead of `times=`. In the input file the same choices go into `output.times`, which also accepts a CSV file with one time per row; `clg-sam plot` uses the times of the run.
+**Times of the profile and section figures.** `times="auto"` (the default) draws 1 day, 1 month, 6 months, 1 year and 10 years, as far as the run goes, and the end of the run. Other choices: `"period_ends"`, `"end"`, or a list of times, as days or with a unit (hour, day, week, month, year), e.g. `times=[5, "6 months", "2 years"]`. Each time is taken at the nearest time step and keeps its name when that step lies within 5 % of it; `viz.snapshot_times(results, times)` lists the steps and names. `steps=` (completed time steps) can be given instead of `times=`. In the input file the same choices go into `output.times`, which also accepts a CSV file with one time per row; `clg-sam plot` uses the times of the run.
+
+### How to read the newer figures
+
+- **Heat sources.** The parts add up to `rock_heat_flow`. A coaxial well touches the rock along one line; it is split at 45° inclination (up to 45° counts as near-vertical) if it has both kinds. When a run both heats and cools the rock, the energy of the two is shown apart, by the sign of `rock_heat_flow` in each step. Percentages are left out where parts have opposite signs or nearly cancel, because shares then mean nothing.
+- **Pressure and pumping.** Pressure loss = inlet − outlet pressure = friction (and acceleration) loss − thermosiphon drive. The drive is the difference between the weights of the down- and up-flowing columns, from the same pressure march as in the simulation ([METHODOLOGY.md](METHODOLOGY.md)); it is negative when the up-flowing column is the heavier one, as during hot injection. The split needs the fluid density along the whole loop and is evaluated at up to 150 steps (the dots). Pump power = volume flow at the inlet density × pressure loss / `pump_efficiency`, and zero while the thermosiphon drives the loop. Only the wells are counted: heat exchangers and surface pipes are not. Heat and pumping work are different forms of energy, so their difference compares amounts, not value. Shut-in periods are left out of the pressure panel.
+- **Cooled radius.** Measured from the well axis, perpendicular to the well and away from the other laterals: straight down from laterals at one depth. If the change crosses 1 K or 10 K several times, as after some storage cycles, the outermost radius counts; where the change is never reached there is no curve. The curves start at the borehole wall. Early in a run, the rock within a few borehole radii changes less than `rock_wall_temperature`, because the rock field uses line sources and the wall a cylinder source: in the 10-year examples by up to 12 K in the first hours, about 3 K after one day and less than 1 K after ten days. For runs of hours to a day the 10 K curve can therefore start late; use `rock_wall_temperature` for the borehole wall.
+- **Storage cycles.** Energies are sums over whole periods, as in `plot_energy`. A period that puts in less than 1 % of the largest period energy (a wait, for example) does not count as charging. Periods before the first charging belong to no cycle. A last cycle without extraction has no recovery ratio yet. For a run without charging or with one cycle only, `plot_storage_cycles` returns `None` (check for it before you use the figure), and `clg-sam plot` and `full_report` leave the figure out; `plot_energy` shows such a run.
 
 ### Comparison with NREL SBT on your own case
 
@@ -96,7 +107,7 @@ cross = viz.cross_section(results["Rust"], element=40, half_width=10.0)   # perp
 viz.plot_section(results, cross, "cross.png", times=[5, "3 weeks"])  # days, or a time with a unit
 ```
 
-`viz.section_fields(results, section, steps)` returns the temperature arrays (NaN inside boreholes) if you want to plot them yourself. The automatic planes scale with the diffusion length 2√(αt), so the halo stays resolved after days as well as after decades.
+`viz.section_fields(results, section, steps)` returns the temperature arrays (NaN inside boreholes) if you want to plot them yourself. The automatic planes scale with the diffusion length 2√(αt), so the halo stays resolved after days as well as after decades; the zoom on the injector-toe junction stays smaller than the laterals. Within a few metres of a junction, where several wells meet, the superposed line sources can overshoot, even below the injection temperature: do not read temperatures off the field there. The colours of the section figures are bands at 1, 2, 5, 10, 20, ... K, so that the edge of the disturbed zone stays visible; the last band is the one that holds the largest temperature change of the borehole wall so far. The stored fields are not clipped.
 
 ## 4. The master output file
 
@@ -158,11 +169,13 @@ The 3D view loads plotly.js from the internet; the embedded figures do not need 
 ## 5. Everything at once
 
 ```bash
-uv run clg-sam plot output/my_case/my_case.h5          # key figures from the saved file
-uv run clg-sam plot output/my_case/my_case.h5 --all    # every figure
+uv run clg-sam plot output/my_case/my_case.h5          # every figure from the saved file
+uv run clg-sam plot output/my_case/my_case.h5 --key    # only the key figures
 ```
 
-The **key figures** are the wellhead conditions, energy per period, the well P and T profiles, the along-hole profiles, and one rock-temperature cross-section. In Python:
+The **key figures** are the wellhead conditions, energy per period, the well P and T profiles, the along-hole profiles, and one rock-temperature cross-section. **Every figure** adds all the others, with one figure per section plane (§3). `--all`, needed for that in earlier versions, is still accepted.
+
+`output.figures` in the input file takes `"none"` (default), `"key"`, `"all"` or a list of these names: `schematic`, `wellbore_build`, `3d`, `wellhead`, `energy`, `storage_cycles`, `heat_sources`, `pumping`, `well_profiles`, `profiles`, `sections` (every section plane), `cooled_radius`, `engine_agreement` (two engines), `runtime`. `clg-sam run` follows it. In Python:
 
 ```python
 viz.full_report(results, "output/my_case")                 # figures="key" (default) or "all"
