@@ -56,7 +56,7 @@ TOML (`.toml`) with the same keys is also accepted, so older case files keep wor
 | paths | `injector`, `producer` (top → bottom), and `laterals` (a list, any number, from the injector toe to the producer toe) | `trajectory` |
 | radial build-up | `vertical_section` and `lateral_section`, and optionally `producer_section` (the producer's own build-up, e.g. insulated tubing; default: `vertical_section`; `depth_range_m: [top, bottom]` limits it to a depth interval): `inner_radius_m`, `roughness_m`, `layers` list (`name`, `thickness_m`, `conductivity_W_mK`, optional `density_kg_m3` + `heat_capacity_J_kgK` for heat storage) | `annulus_outer_radius_m`, `tube_inner_radius_m`, `roughness_m`, `tube_layers` and `outer_layers` lists (same layer keys) |
 | flow | `balance_laterals` (equal lateral outlet pressures), `flow_share` per lateral | `flow`: `"CXA"` (down the annulus) or `"CXC"` (down the tube) |
-| discretisation | `max_segment_length_m` | `max_segment_length_m` |
+| discretisation | `max_segment_length_m`; `junction_segment_length_m` (default 2 m): length of the cells next to the two toes, where the wells meet, doubling from there up to the normal length (see [METHODOLOGY.md](METHODOLOGY.md#2-geometry-and-discretisation)); the value of `max_segment_length_m` gives equal cells everywhere | `max_segment_length_m` |
 
 A **trajectory** is given by `kind`:
 - `"vertical"`: `depth_m`, and optionally `x_m`, `y_m`, `top_m`.

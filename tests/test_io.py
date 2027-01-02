@@ -94,6 +94,21 @@ def test_producer_section_key_and_saved_config(tmp_path: Path) -> None:
         load_case(d, base_dir=tmp_path)
 
 
+def test_junction_segment_length_key_and_older_result_files(tmp_path: Path) -> None:
+    from clg_sam.io.saved import config_from_dict, config_to_dict
+
+    d = read_input(template_path("u-loop"))
+    d["well"]["junction_segment_length_m"] = 5.0
+    config = load_case(d, base_dir=tmp_path).config
+    assert cast(MultilateralULoop, config.well).junction_segment_length == 5.0
+    stored = config_to_dict(config)
+    assert cast(MultilateralULoop, config_from_dict(stored).well).junction_segment_length == 5.0
+    # files written before the option existed have uniform elements
+    del stored["well"]["junction_segment_length"]
+    well = cast(MultilateralULoop, config_from_dict(stored).well)
+    assert well.junction_segment_length == well.max_segment_length
+
+
 def _small(kind: str = "u-loop") -> dict[str, Any]:
     d = read_input(template_path(kind))
     d["simulation"]["engines"] = ["NumPy"]

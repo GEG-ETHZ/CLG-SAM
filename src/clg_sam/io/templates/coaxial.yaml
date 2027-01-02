@@ -334,7 +334,7 @@ output:
 
     #   - kind: "cross"                         # plane perpendicular to one rock element
     #     name: "lateral_midpoint"
-    #     element: 40                           # index (see /network/rock_elements in the .h5)
+    #     element: 31                           # index (see /network/rock_elements in the .h5)
     #     half_width_m: 10.0
 
   runtime:                                  # figure "runtime" (engine speed comparison)

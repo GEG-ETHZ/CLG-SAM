@@ -231,6 +231,13 @@ def test_pump_power(results: Results) -> None:
         viz.plot_pumping(r, pump_efficiency=0.0)
 
 
+def test_middle_node_is_at_half_the_length() -> None:
+    # elements that get shorter towards the toe: the middle one is not half-way down
+    depth = np.array([0.0, 100, 200, 300, 400, 450, 475, 490, 496, 500])
+    assert plots._middle_node(np.column_stack([0 * depth, depth])) == 3
+    assert plots._middle_node(np.zeros((5, 2))) == 0  # a vertical well seen from above
+
+
 def test_reach_takes_the_outermost_crossing() -> None:
     radius = np.array([0.1, 1.0, 10.0, 100.0])
     assert np.isnan(plots._reach(radius, np.array([0.5, 0.2, 0.0, 0.0]), 1.0))

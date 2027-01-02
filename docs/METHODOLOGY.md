@@ -65,6 +65,29 @@ wellbore model                                 rock model (SBT)
 
 **Trajectories.** Each well is a polyline in 3D (z up, ground surface at z = 0). Paths are given as vertical wells, point lists, CSV files, or directional surveys. Surveys are converted with the **minimum-curvature method** (Sawaryn & Thorogood 2005). Every path is resampled so that no segment is longer than `max_segment_length_m` (default 100 m).
 
+**Shorter segments at the junctions.** The heat flux is uniform along a segment, and the wall temperature is matched at its midpoint only. At the two toes of a U-loop, where the injector or the producer meets the laterals, several segments draw heat from the same few metres of rock. With 100 m segments each of them draws its full heat flux there, and the rock close to the junction becomes far too cold (or too hot while charging): the model takes out more heat than the rock there can give. The segments next to a toe are therefore `junction_segment_length_m` long (default 2 m) and then double in length, 2, 4, 8, 16, ... m, until they reach the normal length. The heat flux can then fall towards the junction, as it does in reality. All points of the given paths are kept; next to a short segment between two given points, the lengths start again from twice that length. The first segment is never shorter than 10 borehole radii, the limit of slender-body theory.
+
+In the 10-year example (`examples/uloop_circulation_10yr.yaml`, 30 °C injection), after 10 years:
+
+| segments | number | outlet | heat extracted | coldest rock 0.5 / 1 m from the injector toe | rock 5 m below the toe |
+|---|---|---|---|---|---|
+| uniform, up to 100 m (`junction_segment_length_m: 100`) | 160 | 73.54 °C | 237.3 GWh | −86 / −67 °C | 82.6 °C |
+| uniform, 25 m | 592 | 73.41 °C | 236.5 GWh | −15 / −1 °C | 101.5 °C |
+| first segment 10 m | 186 | 73.42 °C | 236.5 GWh | 9 / 20 °C | 105.5 °C |
+| first segment 5 m | 192 | 73.42 °C | 236.5 GWh | 24 / 33 °C | 106.8 °C |
+| **first segment 2 m (default)** | 206 | 73.42 °C | 236.5 GWh | 37 / 42 °C | 107.4 °C |
+| first segment 1.5 m | 210 | 73.42 °C | 236.5 GWh | 40 / 43 °C | 107.4 °C |
+
+The outlet temperature and the energy are converged to 0.02 °C and 0.1 %. After 10 years the rock temperature is converged from about 1 m outwards, not closer. Neighbouring laterals of this example are less than a borehole diameter apart over their first 0.5 m: there the boreholes physically overlap, and separate line sources cannot describe the rock between them. The field within about 0.5 m of the junction can therefore still pass the injection temperature, most in the first day after a start or a switch, when the heat flux is highest:
+
+- In the 10-year example (30 °C injection) the coldest rock at 0.5 m falls to 14 °C and is above 30 °C after a week; at 0.2 m it falls to −20 °C and stays below 30 °C for about four months.
+- In the production periods of the seasonal-storage example (30 °C injection) it falls to 11 °C at 0.5 m and −10 °C at 0.2 m, and is still slightly below 30 °C at the end of the three months. At 1 m it stays above 34 °C.
+- While that example is charged at 130 °C, the hottest rock at 0.2 m reaches 140 °C and stays above 130 °C for up to 12 days. At 0.5 m it stays below 130 °C.
+
+This is local: the outlet temperature is not sensitive to it.
+
+Corners and bends without a junction need no shorter segments. In a U-loop with one lateral, where only two wells meet, they change the outlet by 0.01 K; they are used there too, so that all U-loops are treated alike. In the coaxial examples, shorter segments at the bends change the rock temperature there by less than 1 K and the outlet by 0.002 K, so coaxial wells keep equal segments.
+
 **Flow network.** The loop is a graph of **nodes** and **cells**. A cell is the fluid volume between two nodes; it has a flow area, a hydraulic diameter, a length and an elevation change. Cells are grouped into **branches** (injector, laterals, producer, annulus, tube):
 
 - **U-loop / multilateral:** the injector, any number of laterals and the producer are separate branches. The laterals start at the injector toe and end at the producer toe, where they are mixed.
@@ -99,7 +122,7 @@ The diameter affects the result in several places, so it can be optimised direct
 
 For optimisation studies that include the diameter, use the default `self_response: "cylinder"`. It is the only option in which the borehole radius enters the rock's own response at all times, which matters most at short times and in cyclic operation (§3.3).
 
-**Compared with NREL's SBT.** NREL builds its elements directly from the user's coordinate lists: one element per pair of consecutive points, with no resampling. All laterals must have the same number of points. Its U-loop wells are open holes; in a coaxial well the tube wall has a thickness and an insulation conductivity.
+**Compared with NREL's SBT.** NREL builds its elements directly from the user's coordinate lists: one element per pair of consecutive points, with no resampling and no shorter elements at the junctions (for the same elements in CLG-SAM: `junction_segment_length_m` equal to `max_segment_length_m`). All laterals must have the same number of points. Its U-loop wells are open holes; in a coaxial well the tube wall has a thickness and an insulation conductivity.
 
 ---
 
@@ -430,7 +453,7 @@ With heat-storing layers (§4.5), path 1 gets a solid node between the annulus a
 
 Which configuration produces more depends on the insulation, the flow and the time. In the example cases (2 km TVD, 1.5 km horizontal, 50 t/h, 30 °C injection, 10 years), CXA ends at 36.9 °C and CXC at 36.5 °C, and CXA extracts about 8 % more heat (37.0 vs 34.2 GWh).
 
-The same short-circuit matters for **storage**. While hot fluid is injected down the annulus, part of its heat crosses directly into the returning tube flow instead of going into the rock. In the seasonal-storage example (130 °C injection, 3.8 km heat-exchanging length), the outlet averages 103 °C during injection (115 °C at the end): the fluid leaves only about 27 K of its temperature in the ground per pass. Per annual cycle the coaxial well stores 2.18 GWh and recovers 1.46 GWh (67 %). The U-loop example averages 81 °C at the outlet, and stores 4.58 GWh and recovers 3.29 GWh per cycle (72 %). Its injector and producer are separate boreholes, and it is longer (10.2 km). Injecting down the tube instead (CXC) stores 6 % more but recovers 8 % less: the short-circuit moves from the injection to the production period. Better tube insulation reduces it in both.
+The same short-circuit matters for **storage**. While hot fluid is injected down the annulus, part of its heat crosses directly into the returning tube flow instead of going into the rock. In the seasonal-storage example (130 °C injection, 3.8 km heat-exchanging length), the outlet averages 103 °C during injection (115 °C at the end): the fluid leaves only about 27 K of its temperature in the ground per pass. Per annual cycle the coaxial well stores 2.18 GWh and recovers 1.46 GWh (67 %). The U-loop example averages 81 °C at the outlet, and stores 4.58 GWh and recovers 3.28 GWh per cycle (72 %). Its injector and producer are separate boreholes, and it is longer (10.2 km). Injecting down the tube instead (CXC) stores 6 % more but recovers 8 % less: the short-circuit moves from the injection to the production period. Better tube insulation reduces it in both.
 
 **Hydraulics.** Each channel has its own flow area, hydraulic diameter and friction:
 - annulus: $D_h = 2(r_{ao} - r_{to})$, with the exact laminar concentric-annulus friction factor (§4.3) and annulus Nusselt numbers (§4.4);
@@ -761,10 +784,10 @@ U-loop template (water), 40 d charge / 10 d soak / 40 d extract, compared with 1
 
 | setting | steps | history blocks | max \|ΔT_out\| at period ends | extracted energy |
 |---|---|---|---|---|
-| 1 h uniform (reference) | 2160 | 2160 | – | 1675.5 MWh |
-| 1 h, merging (ratio 0.1) | 2160 | 89 | 0.005 K | 1675.7 MWh |
-| 1 h growing ×1.1 up to 24 h | 162 | 162 | 0.03 K | 1670.6 MWh |
-| 24 h uniform | 90 | 90 | 0.05 K | 1661.8 MWh |
+| 1 h uniform (reference) | 2160 | 2160 | – | 1674.8 MWh |
+| 1 h, merging (ratio 0.1) | 2160 | 89 | 0.005 K | 1675.0 MWh |
+| 1 h growing ×1.1 up to 24 h | 162 | 162 | 0.03 K | 1669.8 MWh |
+| 24 h uniform | 90 | 90 | 0.05 K | 1661.0 MWh |
 
 Variable steps reach nearly the accuracy of hourly steps with 13 times fewer steps.
 
@@ -774,13 +797,13 @@ Measured on an Apple-silicon Mac with 16 threads:
 
 | task | Rust engine | NumPy reference |
 |---|---|---|
-| template U-loop, 21 days, 504 hourly steps (whole run) | 0.56 s | 1.04 s |
-| of which: linear system (assembly + solve) | 0.13 s | 0.36 s |
-| of which: rock history | 0.04 s | 0.25 s |
+| template U-loop, 21 days, 504 hourly steps (whole run) | 0.70 s | 1.25 s |
+| of which: linear system (assembly + solve) | 0.19 s | 0.41 s |
+| of which: rock history | 0.05 s | 0.32 s |
 | 5 years of daily steps, 130 elements: history march with merging | 0.08 s | 0.63 s |
 | the same without merging | 0.71 s | 4.4 s |
 
-What remains is mostly CoolProp (about 0.11 s) and the Python Picard loop, see §10. `uv run just benchmark` (or `uv run clg-sam benchmark`) reproduces the engine benchmark.
+What remains is mostly CoolProp (about 0.14 s) and the Python Picard loop, see §10. `uv run just benchmark` (or `uv run clg-sam benchmark`) reproduces the engine benchmark.
 
 ---
 

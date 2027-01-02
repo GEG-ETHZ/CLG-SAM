@@ -81,6 +81,8 @@ def _dec(o: Any) -> Any:
                 kw[k] = [np.asarray(x, dtype=float) for x in v]
             else:
                 kw[k] = _dec(v)
+        if cls is MultilateralULoop:  # files from before this option have uniform segments
+            kw.setdefault("junction_segment_length", kw["max_segment_length"])
         return cls(**kw)
     if isinstance(o, list):
         return [_dec(v) for v in o]
