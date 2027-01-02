@@ -45,6 +45,49 @@ def resample_polyline(points: np.ndarray, max_length: float) -> np.ndarray:
     return np.asarray(out)
 
 
+def refine_ends(points: np.ndarray, first_length: float, start: bool = True, end: bool = True) -> np.ndarray:
+    """Subdivide the legs near the ``start`` and ``end`` of a polyline; all vertices are kept.
+
+    The pieces are ``first_length`` long at the end of the polyline and then 2, 4, 8, ... times as
+    long, up to the length of the legs. Next to a short leg they start again from twice its length.
+    No piece is shorter than ``first_length``, except legs that already are.
+    """
+    vertices = np.asarray(points, dtype=float)
+    leg_lengths = np.linalg.norm(np.diff(vertices, axis=0), axis=1)
+
+    def first_pieces(lengths: np.ndarray) -> list[float]:
+        """Length of the first piece of every leg, counted from one end of the polyline."""
+        pieces = [first_length]
+        for length in lengths[:-1]:
+            # after a distance x the doubling sequence has grown by x
+            pieces.append(max(first_length, min(pieces[-1] + length, 2 * length)))
+        return pieces
+
+    unlimited = [math.inf] * leg_lengths.size
+    from_starts = first_pieces(leg_lengths) if start else unlimited
+    from_ends = first_pieces(leg_lengths[::-1])[::-1] if end else unlimited
+    out = [vertices[0]]
+    for i, (leg_length, from_start, from_end) in enumerate(zip(leg_lengths, from_starts, from_ends)):
+        rest = leg_length
+        start_pieces: list[float] = []
+        end_pieces: list[float] = []
+        while rest >= 2 * min(from_start, from_end):
+            if from_start <= from_end:
+                start_pieces.append(from_start)
+                rest -= from_start
+                from_start *= 2
+            else:
+                end_pieces.insert(0, from_end)
+                rest -= from_end
+                from_end *= 2
+        n_rest = max(1, min(round(rest / min(from_start, from_end)), int(rest / first_length)))
+        pieces = start_pieces + [rest / n_rest] * n_rest + end_pieces
+        for position in np.cumsum(pieces[:-1]):
+            out.append(vertices[i] + (vertices[i + 1] - vertices[i]) * position / leg_length)
+        out.append(vertices[i + 1])
+    return np.asarray(out)
+
+
 def vertical_trajectory(
     depth: float, x: float = 0.0, y: float = 0.0, top: float = 0.0, max_length: float = 100.0
 ) -> np.ndarray:
@@ -223,6 +266,11 @@ class MultilateralULoop:
     ``(top, bottom)`` [m below the surface] limits it to that depth interval
     (cells whose midpoint lies inside); elsewhere the producer has
     ``vertical_section``. ``None``: the whole producer.
+
+    ``junction_segment_length`` is the length of the segments next to the two toes, where the
+    wells meet; away from there the segments double in length up to ``max_segment_length``
+    (:func:`refine_ends`). It is raised to 10 rock-face radii where it is shorter. A value of
+    ``max_segment_length`` or more leaves the segments uniform.
     """
 
     injector: np.ndarray
@@ -239,6 +287,7 @@ class MultilateralULoop:
     lateral_allocation: Sequence[float] | None = None
     balance_laterals: bool = True
     max_segment_length: float = 100.0
+    junction_segment_length: float = 2.0
 
 
 # ---------------------------------------------------------------------------
@@ -358,8 +407,11 @@ class FlowNetwork:
         )
 
 
+MIN_SLENDERNESS = 10.0  # shortest rock element, in rock-face radii, for slender-body theory
+
+
 def _validate_slenderness(lengths: np.ndarray, radius: np.ndarray) -> None:
-    if np.any(lengths / radius < 10):
+    if np.any(lengths / radius < MIN_SLENDERNESS * (1 - 1e-9)):
         import warnings
 
         warnings.warn("some segments have L/R < 10; slender-body assumptions degrade", stacklevel=3)
@@ -462,9 +514,19 @@ def build_uloop_network(loop: MultilateralULoop) -> FlowNetwork:  # noqa: C901
         ValueError: If there is no lateral, a lateral does not join the injector and producer toes,
             or ``lateral_allocation`` does not have one positive entry per lateral.
     """
+    sections = (loop.vertical_section, loop.lateral_section, loop.producer_section or loop.vertical_section)
+    first_lengths = [
+        max(loop.junction_segment_length, MIN_SLENDERNESS * section.borehole_radius) for section in sections
+    ]
     injector = resample_polyline(loop.injector, loop.max_segment_length)
-    producer = resample_polyline(loop.producer, loop.max_segment_length)[::-1]  # bottom -> top
-    laterals = [resample_polyline(lateral, loop.max_segment_length) for lateral in loop.laterals]
+    injector = refine_ends(injector, first_lengths[0], start=False)
+    producer = resample_polyline(loop.producer, loop.max_segment_length)
+    producer = refine_ends(producer, max(first_lengths[0], first_lengths[2]), start=False)
+    producer = producer[::-1]  # bottom -> top
+    laterals = [
+        refine_ends(resample_polyline(lateral, loop.max_segment_length), first_lengths[1])
+        for lateral in loop.laterals
+    ]
     n_laterals = len(laterals)
     if n_laterals == 0:
         raise ValueError("at least one lateral is required")
@@ -532,7 +594,6 @@ def build_uloop_network(loop: MultilateralULoop) -> FlowNetwork:  # noqa: C901
     cell_downstream_node = np.asarray(downstream_nodes)
     cell_section = np.asarray(cell_sections)
     n_cells = cell_upstream_node.size
-    sections = (loop.vertical_section, loop.lateral_section, loop.producer_section or loop.vertical_section)
     inner_radius = np.array([sections[s].inner_radius for s in cell_section])
     borehole_radius = np.array([sections[s].borehole_radius for s in cell_section])
     wall_resistance = np.array(

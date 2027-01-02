@@ -66,6 +66,11 @@ well:
   max_segment_length_m: 100.0               # well paths are subdivided into cells no longer
                                             # than this. Slender-body validity needs
                                             # segment length / radius > 10.
+  junction_segment_length_m: 2.0            # length of the cells next to the two toes, where the
+                                            # injector or producer meets the laterals; from there
+                                            # the cells double in length up to the normal ones.
+                                            # At least 10 borehole radii are used. Set it to
+                                            # max_segment_length_m for equal cells everywhere.
   balance_laterals: true                    # true: lateral flow rates are iterated (Newton on
                                             # the parallel-branch pressure drops) until all
                                             # laterals have the same outlet pressure.

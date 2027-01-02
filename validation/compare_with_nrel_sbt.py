@@ -179,6 +179,7 @@ def clg_sam_from_reference(
             lateral_allocation=list(ns["lateralflowallocation"]),
             balance_laterals=False,
             max_segment_length=1e9,
+            junction_segment_length=1e9,  # the elements of SBT.py: one per pair of points
         )
     cfg = SimulationConfig(
         well=well,

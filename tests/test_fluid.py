@@ -1,6 +1,8 @@
 """Wellbore fluid core: closures, network topology, conservation and limits."""
 
+import dataclasses
 import math
+import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -31,7 +33,7 @@ from clg_sam.fluid_dynamics import (
     nusselt_annulus,
     nusselt_pipe,
 )
-from clg_sam.geometry import FlowNetwork
+from clg_sam.geometry import FlowNetwork, refine_ends
 from clg_sam.orchestrator import SimulationResult
 from clg_sam.properties import FluidProperties
 
@@ -101,6 +103,46 @@ def test_coaxial_network_topology() -> None:
     assert net.node_xyz[net.inlet_node, 2] == 0 and net.node_xyz[net.outlet_node, 2] == 0
     assert net.cell_downstream_node[9] == net.cell_upstream_node[10] == 10
     assert net.pair_annulus_cell.size == net.pair_tube_cell.size == 10
+
+
+def test_refine_ends_doubles_the_lengths_and_keeps_the_vertices() -> None:
+    path = np.array([[0.0, 0, 0], [100.0, 0, 0], [200.0, 0, 0], [300.0, 0, 0]])
+    lengths = np.diff(refine_ends(path, 2.0)[:, 0])
+    np.testing.assert_allclose(lengths, [2, 4, 8, 16, 32, 38, 100, 38, 32, 16, 8, 4, 2])
+    np.testing.assert_allclose(np.diff(refine_ends(path, 2.0, start=False)[:, 0])[:3], [100, 100, 38])
+    np.testing.assert_array_equal(refine_ends(path, 100.0), path)
+    # a short path, and vertices closer together than the first length, leave no tiny pieces
+    np.testing.assert_allclose(np.diff(refine_ends(path[:2] / 10, 2.0)[:, 0]), [2, 3, 3, 2])
+    uneven = np.array([[0.0, 0, 0], [3.5, 0, 0], [4.5, 0, 0], [40.0, 30.0, 0]])
+    refined = refine_ends(uneven, 2.0)
+    assert all((refined == vertex).all(axis=1).any() for vertex in uneven)
+    assert np.sort(np.linalg.norm(np.diff(refined, axis=0), axis=1))[1] >= 2.0
+    # the lengths grow from a short leg near the end, not only with the distance from the end
+    short_leg = np.array([[0.0, 0, 0], [10.0, 0, 0], [13.0, 0, 0], [113.0, 0, 0]])
+    for path, direction in ((short_leg, 1), (short_leg[::-1], -1)):
+        lengths = np.abs(np.diff(refine_ends(path, 2.0)[:, 0]))[::direction]
+        np.testing.assert_allclose(lengths[:6], [2, 4, 4, 3, 6, 12])
+        assert np.max(np.maximum(lengths[1:] / lengths[:-1], lengths[:-1] / lengths[1:])) <= 3.0
+
+
+@pytest.mark.parametrize("lateral_radius", [0.1, 0.4])
+def test_uloop_elements_are_short_at_the_junctions(lateral_radius: float) -> None:
+    injector = vertical_trajectory(1000.0)
+    producer = vertical_trajectory(1000.0, x=800.0)
+    laterals = [fan_lateral(injector[-1], producer[-1], offset, n_segments=8) for offset in (-60.0, 60.0)]
+    well = MultilateralULoop(injector, producer, laterals, lateral_section=WellSection(lateral_radius, []))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no element shorter than 10 radii
+        net = build_network(well)
+    lengths = [net.cell_length[branch.cells] for branch in net.branches]
+    first = max(2.0, 10 * lateral_radius)
+    for lateral in lengths[1:-1]:
+        assert lateral[0] == pytest.approx(first) and lateral[-1] == pytest.approx(first)
+    assert lengths[0][-1] == lengths[-1][0] == pytest.approx(2.0)  # both toes
+    assert lengths[0][0] == lengths[-1][-1] == pytest.approx(100.0)  # not at the surface
+    uniform = build_network(dataclasses.replace(well, junction_segment_length=100.0))
+    assert uniform.cell_length.min() > 50.0
+    assert {tuple(xyz) for xyz in uniform.node_xyz} <= {tuple(xyz) for xyz in net.node_xyz}
 
 
 def test_uloop_rejects_disconnected_laterals() -> None:
@@ -269,6 +311,26 @@ def test_parallel_laterals_balance_outlet_pressures() -> None:
     lateral_fractions = r.branch_fractions[-1][1:4]
     assert lateral_fractions.sum() == pytest.approx(1.0)
     assert lateral_fractions[0] == pytest.approx(lateral_fractions[2], rel=1e-3)  # symmetric outer laterals
+
+
+def test_rock_near_a_junction_stays_between_injection_and_undisturbed_temperature() -> None:
+    """Uniform elements overdraw the rock shared by the wells at a junction; short ones do not."""
+    injector = vertical_trajectory(2000.0)
+    producer = vertical_trajectory(2000.0, x=800.0)
+    laterals = [
+        fan_lateral(injector[-1], producer[-1], offset, n_segments=8) for offset in (-90.0, -30.0, 30.0, 90.0)
+    ]
+    well = MultilateralULoop(injector, producer, laterals, lateral_section=WellSection(0.1, []))
+    produce = [OperatingPeriod("produce", 180 * 86400, _water(), 20.0, 30.0, 100e5)]
+    angle = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    ring = injector[-1] + np.column_stack([np.cos(angle), np.sin(angle), np.zeros(24)])  # 1 m around the toe
+
+    def coldest(junction_segment_length: float) -> float:
+        loop = dataclasses.replace(well, junction_segment_length=junction_segment_length)
+        return float(_sim(loop, produce, time_step=5 * 86400.0).rock_temperature(ring).min())
+
+    assert coldest(100.0) < 20.0  # below the injection temperature
+    assert 30.0 < coldest(2.0) < 85.0
 
 
 def test_steady_state_vertical_pipe_approaches_line_source_ramey() -> None:

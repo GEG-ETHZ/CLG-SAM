@@ -83,7 +83,7 @@ This takes about 30 s. A case runs again only when its input file changed; other
 
 | case | result |
 |---|---|
-| U-loop circulation | outlet 73.5 °C after 10 years; 237.3 GWh extracted; fluid travel time 10.3 h |
+| U-loop circulation | outlet 73.4 °C after 10 years; 236.5 GWh extracted; fluid travel time 10.3 h |
 | U-loop seasonal storage | 4.6 GWh stored and 3.3 GWh recovered per cycle (72 %) |
 | coaxial CXA / CXC circulation | outlet 36.9 / 36.5 °C after 10 years; 37.0 / 34.2 GWh extracted |
 | coaxial seasonal storage | 2.2 GWh stored and 1.5 GWh recovered per cycle (67 %) |

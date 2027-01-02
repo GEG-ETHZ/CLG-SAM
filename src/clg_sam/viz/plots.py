@@ -435,10 +435,16 @@ def _geotherm_background(ax: Axes, result: SimulationResult, deepest: float) -> 
     colorbar.outline.set_visible(False)
 
 
+def _middle_node(path: FloatArray) -> int:
+    """First node at or after half the length of a path (the elements can differ in length)."""
+    distance = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    return int(np.searchsorted(distance, 0.5 * distance[-1] * (1 - 1e-9)))
+
+
 def _draw_path(ax: Axes, horizontal: FloatArray, vertical: FloatArray, color: str, name: str) -> None:
     """One branch as a line with an arrow in the middle that shows the flow direction."""
     ax.plot(horizontal, vertical, "-", color=color, lw=2.2, label=name, solid_capstyle="round")
-    middle = len(horizontal) // 2
+    middle = min(_middle_node(np.column_stack([horizontal, vertical])), len(horizontal) - 2)
     if len(horizontal) > 2 and np.hypot(
         horizontal[middle + 1] - horizontal[middle], vertical[middle + 1] - vertical[middle]
     ):
@@ -492,7 +498,7 @@ def _plan_and_side(
             continue
         _draw_path(plan_ax, branch_xyz[:, 0], branch_xyz[:, 1], color, branch.name)
         if np.ptp(branch_xyz[:, 0]) > 1.0 and plan_extent > 1.0:
-            middle = len(branch_xyz) // 2  # name the branch on the line instead of in a legend
+            middle = _middle_node(branch_xyz)  # name the branch on the line instead of in a legend
             plan_ax.annotate(
                 branch.name,
                 (branch_xyz[middle, 0], branch_xyz[middle, 1]),
@@ -1819,10 +1825,13 @@ def plot_profiles(
     net = result.network
     along_hole_distance = along_hole_coordinate(net)
     element_along_hole = _element_along_hole(net, along_hole_distance)
-    order = np.argsort(element_along_hole)
     snapshots = _snapshots(result, steps, times)
     steps = [step for step, _ in snapshots]
     is_coaxial = net.topology.startswith("coaxial")
+    # one line along a coaxial well; one per branch of a U-loop, whose laterals lie side by side
+    lines = (
+        [np.argsort(element_along_hole)] if is_coaxial else [elements for _, elements, _ in _well_parts(net)]
+    )
     xlabel = "measured depth [m]" if is_coaxial else "distance along the flow path [m]"
     geotherm_temperature = result.config.rock.initial_temperature(net.rock_segments.midpoint[:, 2])
     fig, axes = plt.subplots(3, 1, figsize=(12, 10.5), sharex=True, gridspec_kw={"hspace": 0.18})
@@ -1839,13 +1848,15 @@ def plot_profiles(
             axes[2].plot(
                 along_hole_distance[nodes], node_pressure[nodes] / 1e5, line_style, color=color, lw=1.4
             )
+        for elements in lines:
+            distance = element_along_hole[elements]
+            wall_temperature = result.rock_wall_temperature[step - 1, elements]
+            axes[0].plot(distance, wall_temperature, ":", color=color, lw=1.4)
+            axes[1].plot(distance, result.rock_heat_flux[step - 1, elements], "-", color=color, lw=1.4)
+    for elements in lines:
         axes[0].plot(
-            element_along_hole[order], result.rock_wall_temperature[step - 1][order], ":", color=color, lw=1.4
+            element_along_hole[elements], geotherm_temperature[elements], color="0.45", lw=1.2, ls="-."
         )
-        axes[1].plot(
-            element_along_hole[order], result.rock_heat_flux[step - 1][order], "-", color=color, lw=1.4
-        )
-    axes[0].plot(element_along_hole[order], geotherm_temperature[order], color="0.45", lw=1.2, ls="-.")
     axes[0].set_ylabel("temperature [\N{DEGREE SIGN}C]")
     axes[1].set_ylabel("heat flux rock \N{RIGHTWARDS ARROW} fluid [W/m]")
     axes[1].axhline(0, color="0.2", lw=0.7)
@@ -2138,7 +2149,7 @@ def plot_section(
     :func:`section_fields`, for the same times) can be passed to avoid evaluating them twice.
     The colours are bands (1, 2, 5, 10, ... K), so that small changes far from the well stay visible.
     They end at the largest change of the borehole-wall temperature up to the last time drawn: the
-    rock cannot change more, but the field can overshoot next to a junction of wells.
+    rock cannot change more, but the field can overshoot within about 1 m of a junction of wells.
     """
     plt = _plt()
     from matplotlib.colors import BoundaryNorm

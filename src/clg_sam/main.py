@@ -78,6 +78,7 @@ def uloop_case() -> tuple[str, CoaxialWell | MultilateralULoop, dict[str, float]
         lateral_section=openhole,
         lateral_allocation=[0.4, 0.35, 0.25],
         balance_laterals=True,
+        junction_segment_length=100.0,  # uniform segments: timings comparable between versions
     )
     flows = {"water": 25.0, "co2": 30.0}
     return "Multilateral U-loop (3 curved laterals, 2.5 km TVD)", well, flows

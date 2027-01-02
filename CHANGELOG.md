@@ -10,6 +10,41 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #15 — 2027-01-02: Shorter well elements at the junctions
+
+Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/15).
+
+### Added
+
+- `well.junction_segment_length_m` (in Python `MultilateralULoop.junction_segment_length`), default
+  2 m: length of the U-loop elements next to the two toes, where the injector or producer meets the
+  laterals. From there the elements double in length up to the normal ones. The value of
+  `max_segment_length_m` gives the equal elements of earlier versions.
+
+### Changed
+
+- **U-loop results change slightly.** In the 10-year example the outlet after 10 years is 73.42
+  instead of 73.54 degC (-0.11 K) and the extracted heat 236.5 instead of 237.3 GWh (-0.3 %); in the
+  seasonal-storage example stored and recovered heat change by less than 0.2 %. Coaxial wells do not
+  change.
+- U-loops have more elements (206 instead of 160 in the 10-year example), so element numbers, for
+  example in custom cross-sections, and the sizes of the saved fields change, and a run takes up to
+  1.6 times as long (about 2 s instead of 1.3 s). Results files of earlier versions still load.
+- In `results_table.csv`, the rock-wall temperatures at the bottom hole and at the ends of the
+  laterals are now those about 1 m from the junction instead of up to 50 m. After 10 years of the
+  10-year example the bottom-hole value is 47.4 instead of 51.7 degC.
+
+### Fixed
+
+- The rock temperature near the junctions of a U-loop was far too low, or too high while charging:
+  -86 degC at 0.5 m from the injector toe of the 10-year example, with 30 degC injection. It is now
+  37 degC. Within about 1 m of a junction the field remains inaccurate, most in the first days after
+  a start or a switch.
+- The profiles figure draws the rock-wall temperature and heat flux of every lateral as its own line
+  instead of one line that jumps between the laterals.
+- The commented cross-section in the input templates and examples names an element in the middle of
+  the lateral; in the coaxial files the element did not exist.
+
 ## PR #14 — 2027-01-02: Table of key results
 
 Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/14).

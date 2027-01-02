@@ -638,6 +638,7 @@ def _well(table: _Table, base: Path) -> CoaxialWell | MultilateralULoop | None: 
                     producer_section_depths = None
             producer_section = _section(producer_table)
         balance = table.get("balance_laterals", True, kind=bool)
+        junction_segment_length = table.get("junction_segment_length_m", 2.0, positive=True)
         table.finish()
         if injector is None or producer is None or len(laterals) != len(lateral_tables) or not laterals:
             return None
@@ -652,6 +653,7 @@ def _well(table: _Table, base: Path) -> CoaxialWell | MultilateralULoop | None: 
             lateral_allocation=flow_shares,
             balance_laterals=balance,
             max_segment_length=max_segment_length,
+            junction_segment_length=junction_segment_length,
         )
     table.finish()
     return None
