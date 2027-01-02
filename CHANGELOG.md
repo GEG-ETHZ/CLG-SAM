@@ -10,6 +10,27 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #16 — 2027-01-02: Benchmark command and numbers in the docs
+
+Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/16).
+
+### Changed
+
+- `clg-sam benchmark` runs its storage cycles with water only (150 bar; it charged with water and
+  extracted with CO2 before), so its timings are not comparable with earlier ones. `benchmark.json`
+  also holds `two_phase_steps`, and an unknown name in `--cases`, or an empty list, is an error.
+
+### Fixed
+
+- `clg-sam benchmark` runs again. It stopped because a run allows one working fluid, and then in
+  the comparison with the NumPy reference. A test now runs the reduced benchmark (`--quick`).
+- Numbers in the documentation that came from earlier versions of the cases. In METHODOLOGY.md: the
+  effect of each modelling choice on the 10-year example (4.5, 9.4) is for its 4 km deep wells; the
+  mean outlet temperature during hot injection (4.9) is averaged over time, 94 degC for the U-loop
+  and 113 degC for the coaxial well, instead of over steps; the insulated-producer example (2) says
+  which case it is. Section 9.3 states that it compares a 2 km deep variant. The engine timings in
+  VALIDATION_AND_BENCHMARK.md are new.
+
 ## PR #15 — 2027-01-02: Shorter well elements at the junctions
 
 Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/15).

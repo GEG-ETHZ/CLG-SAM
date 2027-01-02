@@ -2,10 +2,10 @@
 
 Also ``python -m clg_sam benchmark``.
 
-Runs a multi-day cyclic thermal-storage scenario for two AGS topologies
-(water heat-charging, shut-in soak, then supercritical-CO2 energy extraction,
-repeated for ``--cycles`` cycles) with the Rust engine (``--engines`` can add
-the NumPy reference), then reports
+Runs a multi-day cyclic thermal-storage scenario with water for two AGS
+topologies (hot charging, shut-in soak, then energy extraction, repeated for
+``--cycles`` cycles) with the Rust engine (``--engines`` can add the NumPy
+reference), then reports
 
 * wall-clock and per-component timings (engine table build, history
   convolution, 3D field evaluation, CoolProp, sparse solves);
@@ -49,8 +49,8 @@ def _configure_threads(n: int) -> None:
 # ---------------------------------------------------------------------------
 
 
-def uloop_case() -> tuple[str, CoaxialWell | MultilateralULoop, dict[str, float]]:
-    """Benchmark U-loop: title, well and mass flows [kg/s] per fluid."""
+def uloop_case() -> tuple[str, CoaxialWell | MultilateralULoop, float]:
+    """Benchmark U-loop: title, well and mass flow [kg/s]."""
     from .geometry import (
         CEMENT,
         STEEL,
@@ -80,12 +80,11 @@ def uloop_case() -> tuple[str, CoaxialWell | MultilateralULoop, dict[str, float]
         balance_laterals=True,
         junction_segment_length=100.0,  # uniform segments: timings comparable between versions
     )
-    flows = {"water": 25.0, "co2": 30.0}
-    return "Multilateral U-loop (3 curved laterals, 2.5 km TVD)", well, flows
+    return "Multilateral U-loop (3 curved laterals, 2.5 km TVD)", well, 25.0
 
 
-def coaxial_case() -> tuple[str, CoaxialWell | MultilateralULoop, dict[str, float]]:
-    """Benchmark coaxial well: title, well and mass flows [kg/s] per fluid."""
+def coaxial_case() -> tuple[str, CoaxialWell | MultilateralULoop, float]:
+    """Benchmark coaxial well: title, well and mass flow [kg/s]."""
     from .geometry import CoaxialWell, minimum_curvature, resample_polyline
 
     # vertical to 2 km, build 3 deg / 30 m to horizontal, 1 km lateral (minimum-curvature survey)
@@ -94,25 +93,25 @@ def coaxial_case() -> tuple[str, CoaxialWell | MultilateralULoop, dict[str, floa
     azimuth = np.full(measured_depth.size, 90.0)
     trajectory = resample_polyline(minimum_curvature(measured_depth, inclination, azimuth), 100.0)
     well = CoaxialWell(trajectory, flow="CXA", max_segment_length=100.0)
-    flows = {"water": 15.0, "co2": 18.0}
-    return "Coaxial CXA (2 km vertical + build + 1 km horizontal)", well, flows
+    return "Coaxial CXA (2 km vertical + build + 1 km horizontal)", well, 15.0
 
 
 def schedule(
-    flows: dict[str, float], cycles: int, charge_days: float, soak_days: float, extract_days: float
+    mass_flow: float, cycles: int, charge_days: float, soak_days: float, extract_days: float
 ) -> list[OperatingPeriod]:
-    """Storage cycles: water charging, shut-in soak, CO2 extraction, ``cycles`` times."""
+    """Storage cycles with water: hot charging, shut-in soak, extraction, ``cycles`` times.
+
+    At 150 bar the water stays liquid everywhere, so the single-phase model holds in every step.
+    """
     from .orchestrator import OperatingPeriod
 
     day = 86400.0
     periods = []
     for cycle in range(1, cycles + 1):
         sfx = f"-{cycle}" if cycles > 1 else ""
-        periods.append(
-            OperatingPeriod(f"charge{sfx}", charge_days * day, "Water", flows["water"], 160.0, 150e5)
-        )
+        periods.append(OperatingPeriod(f"charge{sfx}", charge_days * day, "Water", mass_flow, 160.0, 150e5))
         periods.append(OperatingPeriod(f"soak{sfx}", soak_days * day, "Water", 0.0, 15.0, 150e5))
-        periods.append(OperatingPeriod(f"extract{sfx}", extract_days * day, "CO2", flows["co2"], 35.0, 100e5))
+        periods.append(OperatingPeriod(f"extract{sfx}", extract_days * day, "Water", mass_flow, 35.0, 150e5))
     return periods
 
 
@@ -248,8 +247,8 @@ def run_case(  # noqa: C901
     from .orchestrator import SimulationConfig, Simulator
     from .utils import compare_results, plot_field_slices, plot_profiles, plot_time_series, table_agreement
 
-    title, well, flows = uloop_case() if case_key == "uloop" else coaxial_case()
-    periods = schedule(flows, args.cycles, args.charge_days, args.soak_days, args.extract_days)
+    title, well, mass_flow = uloop_case() if case_key == "uloop" else coaxial_case()
+    periods = schedule(mass_flow, args.cycles, args.charge_days, args.soak_days, args.extract_days)
     print(f"\n=== {title} ===")
     # untimed warm-up (CoolProp tables, NumPy/SciPy code paths) so run order does not bias timings
     from .orchestrator import OperatingPeriod
@@ -284,7 +283,8 @@ def run_case(  # noqa: C901
         if not results:
             print(f"  network: {sim.network.summary()}")
             print(
-                f"  steps: {sim.n_steps} x {args.time_step:g} s; interacting rock pairs: {sim.rock.n_pairs}"
+                f"  steps: {cfg.step_sizes().size} x {args.time_step:g} s; "
+                f"interacting rock pairs: {sim.rock.n_pairs}"
             )
         start_time = time.perf_counter()
         result = sim.run(verbose=args.verbose)
@@ -320,6 +320,7 @@ def run_case(  # noqa: C901
             "history_calls": result.rock_model.timers.history_calls,
             "mean_iterations": float(result.iterations.mean()),
             "unconverged_steps": int(np.sum(~result.converged)),
+            "two_phase_steps": result.two_phase()[0],
             "energy": energy_balance,
             "outlet_temperature_final": float(result.outlet_temperature[-1]),
             "outlet_pressure_final_bar": float(result.outlet_pressure[-1] / 1e5),
@@ -347,7 +348,14 @@ def run_case(  # noqa: C901
             rock_model.options,
         )
         rep["numpy_reference_build_s"] = time.perf_counter() - start_time
-        history_inputs = rock_model.history_inputs()
+        # the finished run has no next step yet: evaluate the history one time step after its end
+        block_starts, block_heat_flux = rock_model.blocks()
+        end_time = float(rock_model.step_end_times[rock_model.n_steps])
+        history_inputs = (
+            np.append(block_starts, end_time),
+            np.ascontiguousarray(block_heat_flux.T),
+            end_time + args.time_step,
+        )
         reference_history = reference_backend.history(reference_tables, *history_inputs)
         for name, result in results.items():
             agreement = table_agreement(result.rock_model.tables, reference_tables)
@@ -610,9 +618,9 @@ def write_markdown(report: dict[str, Any], path: Path) -> None:  # noqa: C901
         )
     args = report["args"]
     write(
-        f"- Scenario: {args['cycles']} cycle(s) of water charging at 160 degC ({args['charge_days']} d) "
+        f"- Scenario: {args['cycles']} cycle(s) with water: charging at 160 degC ({args['charge_days']} d) "
         "-> shut-in soak "
-        f"({args['soak_days']} d) -> sCO2 extraction at 35 degC ({args['extract_days']} d); "
+        f"({args['soak_days']} d) -> extraction at 35 degC ({args['extract_days']} d); "
         f"dt = {args['time_step']:g} s\n"
     )
     for case in report["cases"].values():
@@ -706,7 +714,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--engines", default="Rust", help="comma-separated engines to benchmark (Rust, NumPy)"
     )
-    parser.add_argument("--cases", default="uloop,coaxial")
+    parser.add_argument("--cases", default="uloop,coaxial", help="comma-separated cases (uloop, coaxial)")
     parser.add_argument("--cycles", type=int, default=2)
     parser.add_argument("--charge-days", type=float, default=3.0)
     parser.add_argument("--soak-days", type=float, default=0.5)
@@ -737,6 +745,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--quick", action="store_true", help="tiny run for smoke testing")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
+    cases = [c.strip() for c in args.cases.split(",") if c.strip()]
+    if unknown := sorted(set(cases) - {"uloop", "coaxial"}):
+        parser.error(f"unknown case {', '.join(unknown)}; choose from uloop, coaxial")
+    if not cases:
+        parser.error("--cases is empty; choose from uloop, coaxial")
     if args.quick:
         args.cycles, args.charge_days, args.soak_days, args.extract_days = 1, 0.5, 0.25, 0.5
         args.time_step, args.field_nx, args.field_ny, args.stress_years = 3600.0, 25, 11, 0.25
@@ -770,7 +783,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "cases": {},
     }
     start_time = time.perf_counter()
-    for case in [c.strip() for c in args.cases.split(",") if c.strip()]:
+    for case in cases:
         run_case(case, args, engines, outdir, report)
     if args.stress:
         engine_stress(args, engines, outdir, report)
