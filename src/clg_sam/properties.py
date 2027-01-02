@@ -192,6 +192,30 @@ class FluidProperties:
             self._heos_state.update(CP.HmassP_INPUTS, enthalpy, pressure)
             return self._heos_state
 
+    @staticmethod
+    def _viscosity_and_conductivity(
+        coolprop_state: Any,  # a CoolProp AbstractState
+        pressure: float,
+    ) -> tuple[float, float]:
+        """Dynamic viscosity [Pa s] and thermal conductivity [W/m/K] of ``coolprop_state``.
+
+        Liquid and vapour together have neither, and CoolProp raises an error for them since 8.1.0.
+        The values of saturated liquid and vapour at ``pressure`` [Pa] are then weighted by mass
+        fraction, the viscosity as 1/viscosity (McAdams et al. 1942), like CoolProp's tables did before.
+        This changes ``coolprop_state``: read its other properties first.
+        """
+        vapour_fraction = coolprop_state.Q()  # outside 0 to 1 for a single phase
+        if not 0.0 < vapour_fraction < 1.0:
+            return coolprop_state.viscosity(), coolprop_state.conductivity()
+        coolprop_state.update(CP.PQ_INPUTS, pressure, 0.0)
+        liquid = coolprop_state.viscosity(), coolprop_state.conductivity()
+        coolprop_state.update(CP.PQ_INPUTS, pressure, 1.0)
+        vapour = coolprop_state.viscosity(), coolprop_state.conductivity()
+        return (
+            1.0 / ((1.0 - vapour_fraction) / liquid[0] + vapour_fraction / vapour[0]),
+            (1.0 - vapour_fraction) * liquid[1] + vapour_fraction * vapour[1],
+        )
+
     def state_from_enthalpy(self, pressure: np.ndarray, enthalpy: np.ndarray) -> FluidState:
         """State from pressure [Pa] and specific enthalpy [J/kg]: the solver's primary variables.
 
@@ -209,8 +233,7 @@ class FluidProperties:
             out[0, i] = coolprop_state.T() - KELVIN
             out[1, i] = coolprop_state.rhomass()
             out[2, i] = coolprop_state.cpmass()
-            out[3, i] = coolprop_state.viscosity()
-            out[4, i] = coolprop_state.conductivity()
+            out[3, i], out[4, i] = self._viscosity_and_conductivity(coolprop_state, point_pressure)
         self.calls += n_points
         shape = pressure.shape
         return FluidState(
