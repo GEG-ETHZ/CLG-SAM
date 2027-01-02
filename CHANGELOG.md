@@ -10,6 +10,21 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #17 — 2027-01-02: Boiling fluid with CoolProp 8.1 and later
+
+Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/17).
+
+### Fixed
+
+- A run no longer stops with "Viscosity is not defined for two-phase states" when the fluid boils
+  in the wells and CoolProp 8.1.0 or later is installed. Viscosity and thermal conductivity are
+  averaged from those of saturated liquid and vapour. Results do not change with the default
+  property backend; with `HEOS`, those of cases with boiling fluid do.
+
+### Changed
+
+- The lock file moves from CoolProp 8.0.0 to 8.2.0.
+
 ## PR #16 — 2027-01-02: Benchmark command and numbers in the docs
 
 Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/16).

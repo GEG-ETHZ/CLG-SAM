@@ -405,6 +405,29 @@ def test_two_phase_fluid(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert loaded.two_phase() == r.two_phase()
 
 
+@pytest.mark.parametrize("backend", ["BICUBIC&HEOS", "HEOS"])
+@pytest.mark.parametrize("fluid", ["Water", "CO2"])
+def test_two_phase_viscosity_and_conductivity(fluid: str, backend: str) -> None:
+    """Between those of saturated liquid and vapour, which CoolProp >= 8.1 does not give itself."""
+    import CoolProp.CoolProp as CP  # noqa: N817 (the usual CoolProp alias)
+
+    quality = np.array([0.01, 0.25, 0.5, 0.75, 0.99])
+    pressure = np.full(quality.size, 40e5)
+    state = make_properties(fluid, backend).state_from_enthalpy(
+        pressure, CP.PropsSI("H", "P", pressure, "Q", quality, fluid)
+    )
+    (liquid_viscosity, vapour_viscosity), (liquid_conductivity, vapour_conductivity) = (
+        CP.PropsSI(name, "P", 40e5, "Q", np.array([0.0, 1.0]), fluid) for name in ("V", "L")
+    )
+    np.testing.assert_allclose(
+        1.0 / state.viscosity, (1.0 - quality) / liquid_viscosity + quality / vapour_viscosity, rtol=1e-3
+    )
+    np.testing.assert_allclose(
+        state.conductivity, (1.0 - quality) * liquid_conductivity + quality * vapour_conductivity, rtol=1e-3
+    )
+    np.testing.assert_allclose(state.density, CP.PropsSI("D", "P", pressure, "Q", quality, fluid), rtol=1e-3)
+
+
 def test_two_phase_limits() -> None:
     """Between the saturation enthalpies of CoolProp, from the triple to the critical pressure."""
     import CoolProp.CoolProp as CP  # noqa: N817 (the usual CoolProp alias)
