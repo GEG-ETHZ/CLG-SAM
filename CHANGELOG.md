@@ -10,6 +10,23 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #18 — 2027-01-02: Version 0.2.0
+
+Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/18).
+
+### Changed
+
+- The version is 0.2.0. It holds the changes of PR #12 to #17 below. U-loop results differ slightly
+  from 0.1.0 (PR #15: the outlet of the 10-year example is at most 0.21 K colder, after about
+  1.4 years, and 0.11 K after 10 years). Version 0.1.0 cannot open U-loop files written by 0.2.0.
+- Figures are numbered differently from 0.1.0. Plotting into a folder made by 0.1.0 leaves the old
+  ones next to the new ones; empty its `figures/` first.
+
+### Fixed
+
+- A new installation with Python 3.10 on recent macOS starts: it no longer gets SciPy 1.15, which
+  cannot be imported there.
+
 ## PR #17 — 2027-01-02: Boiling fluid with CoolProp 8.1 and later
 
 Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/17).
@@ -60,7 +77,7 @@ Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/15).
 ### Changed
 
 - **U-loop results change slightly.** In the 10-year example the outlet after 10 years is 73.42
-  instead of 73.54 degC (-0.11 K) and the extracted heat 236.5 instead of 237.3 GWh (-0.3 %); in the
+  instead of 73.53 degC (-0.11 K) and the extracted heat 236.5 instead of 237.3 GWh (-0.3 %); in the
   seasonal-storage example stored and recovered heat change by less than 0.2 %. Coaxial wells do not
   change.
 - U-loops have more elements (206 instead of 160 in the 10-year example), so element numbers, for

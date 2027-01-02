@@ -1,6 +1,6 @@
 [project]
 name = "clg-sam"
-version = "0.1.0"  # the one place for the version; the Rust engine crate has none
+version = "0.2.0"  # the one place for the version; the Rust engine crate has none
 description = "Transient wellbore hydraulic-thermal simulator for closed-loop (AGS) geothermal systems coupled to a Slender-Body-Theory rock model with a Rust computational engine"
 authors = [
     {name = "Serhat Kucuk", email = "serhat.kucuk@eaps.ethz.ch"},
@@ -34,7 +34,9 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.24",
-    "scipy>=1.10",
+    "scipy>=1.10; python_version >= '3.11' or sys_platform != 'darwin'",
+    # SciPy 1.15, the last one for Python 3.10, cannot be imported on macOS 27
+    "scipy>=1.10,!=1.15.*; python_version < '3.11' and sys_platform == 'darwin'",
     "CoolProp>=6.6",
     "matplotlib>=3.7",
     "h5py>=3",

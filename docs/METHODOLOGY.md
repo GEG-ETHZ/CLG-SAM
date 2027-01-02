@@ -71,7 +71,7 @@ In the 10-year example (`examples/uloop_circulation_10yr.yaml`, 30 °C injection
 
 | segments | number | outlet | heat extracted | coldest rock 0.5 / 1 m from the injector toe (any direction, outside the boreholes) | rock 5 m below the toe |
 |---|---|---|---|---|---|
-| uniform, up to 100 m (`junction_segment_length_m: 100`) | 160 | 73.54 °C | 237.3 GWh | −86 / −67 °C | 82.6 °C |
+| uniform, up to 100 m (`junction_segment_length_m: 100`) | 160 | 73.53 °C | 237.3 GWh | −86 / −67 °C | 82.6 °C |
 | uniform, 25 m | 592 | 73.41 °C | 236.5 GWh | −15 / −1 °C | 101.5 °C |
 | first segment 10 m | 186 | 73.42 °C | 236.5 GWh | 9 / 20 °C | 105.5 °C |
 | first segment 5 m | 192 | 73.42 °C | 236.5 GWh | 24 / 33 °C | 106.8 °C |
