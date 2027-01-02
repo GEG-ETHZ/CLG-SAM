@@ -302,16 +302,17 @@ def default_sections(result: SimulationResult, n_cross: int = 101) -> list[Secti
         )
         injector = net.branches[0]
         toe = net.node_xyz[net.cell_downstream_node[injector.cells[-1]]]
-        zoom_extent = max(60.0, 25 * half_width)
+        # a square around the toe, always smaller than the laterals
+        zoom_extent = min(max(60.0, 25 * half_width), 0.25 * max(x_max - x_min, y_max - y_min))
         sections.append(
             plan_section(
                 result,
                 z_lateral,
                 (
-                    (toe[0] - 2 * half_width, toe[0] + zoom_extent),
-                    (toe[1] - zoom_extent / 4, toe[1] + zoom_extent / 4),
+                    (toe[0] - zoom_extent, toe[0] + zoom_extent),
+                    (toe[1] - zoom_extent, toe[1] + zoom_extent),
                 ),
-                (241, 121),
+                (171, 171),
                 "plan_junction",
                 "plan view at the injector-toe junction (zoom)",
             )

@@ -288,8 +288,10 @@ output:
                                             # one rock section), "all", or a list of:
                                             # "schematic" (with the rock temperature at the
                                             # end), "wellbore_build", "3d", "wellhead",
-                                            # "energy", "well_profiles", "profiles",
-                                            # "sections",
+                                            # "energy", "storage_cycles" (two or more cycles),
+                                            # "heat_sources", "pumping", "well_profiles",
+                                            # "profiles", "sections" (every section plane),
+                                            # "cooled_radius",
                                             # "engine_agreement", "runtime"
   figure_format: "png"                      # "png", "pdf" or "svg"
   report: false                             # write report.md (all figures and key numbers)

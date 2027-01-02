@@ -581,7 +581,7 @@ A case is one YAML file (JSON and TOML with the same keys are also accepted). St
 uv run clg-sam init my_case.yaml --type u-loop      # or --type coaxial
 uv run clg-sam check my_case.yaml                   # validate; reports every problem with suggestions
 uv run clg-sam run my_case.yaml                     # simulate -> output/my_case/my_case.h5
-uv run clg-sam plot output/my_case/my_case.h5       # key figures from the saved results
+uv run clg-sam plot output/my_case/my_case.h5       # every figure from the saved results
 ```
 
 Every key is explained in the template; [INPUT_FILE.md](INPUT_FILE.md) lists them.

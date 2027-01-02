@@ -54,7 +54,7 @@ To change the code, clone the repository instead: [CONTRIBUTING.md](https://gith
    ```bash
    clg-sam run my_case.yaml
    ```
-5. Draw the key figures from the saved results, without running again (`--all` for every figure):
+5. Draw every figure from the saved results, without running again (`--key` for the short set of key figures):
    ```bash
    clg-sam plot output/my_case/my_case.h5
    ```

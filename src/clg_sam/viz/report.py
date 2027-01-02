@@ -58,9 +58,9 @@ def full_report(  # noqa: C901
 
     Parameters mirror the ``[output]`` table of the input file:
     ``figures`` ("key" = wellhead, energy, well and along-hole profiles, one rock section; "all";
-    or names from :data:`clg_sam.io.case.FIGURES`). Section figures are drawn for one automatic plane
-    (a cross-section of the wells) and every ``extra_sections`` plane; all planes are stored in
-    the master file.
+    or names from :data:`clg_sam.io.case.FIGURES`). Section figures are drawn for every plane; "key"
+    draws one automatic plane (a cross-section of the wells) and every ``extra_sections`` plane. All
+    planes are stored in the master file.
     ``formats`` (extra csv, json, yaml exports), ``sections`` ("auto", or a list of
     :class:`Section`), ``extra_sections`` (added to the automatic ones),
     ``times``: when the profile and section figures are drawn and the sections stored ("auto",
@@ -73,6 +73,7 @@ def full_report(  # noqa: C901
     results_by_engine = plots._as_mapping(results)
     res = plots._one(results_by_engine, engine)
     primary = next(k for k, v in results_by_engine.items() if v is res)
+    one_plane = isinstance(figures, str) and figures == "key"
     figures = (
         {"all": FIGURES, "key": KEY_FIGURES, "none": ()}.get(figures, figures)
         if isinstance(figures, str)
@@ -111,6 +112,9 @@ def full_report(  # noqa: C901
     )
     fig("wellhead", "Wellhead conditions (all engines overlaid)", plots.plot_wellhead, results_by_engine)
     fig("energy", "Energy exchanged with the rock per period", plots.plot_energy, res)
+    fig("storage_cycles", "Energy stored and recovered per cycle", plots.plot_storage_cycles, res)
+    fig("heat_sources", "Where the heat comes from", plots.plot_heat_sources, res, times=times)
+    fig("pumping", "Pressure loss, pump power and pumping energy", plots.plot_pumping, res)
     fig(
         "well_profiles",
         "Pressure and temperature of the wells and laterals",
@@ -129,12 +133,12 @@ def full_report(  # noqa: C901
         else list(sections or [])
     )
     secs += list(extra_sections)
-    key = next(
-        (s for s in secs if s.name.startswith("cross")), secs[0] if secs else None
-    )  # shows the halo best
-    drawn = ({id(key)} if key is not None else set()) | {id(s) for s in extra_sections}
-    if not write_data:
-        secs = [s for s in secs if id(s) in drawn]
+    drawn = {id(s) for s in secs}
+    if one_plane and secs:
+        key = next((s for s in secs if s.name.startswith("cross")), secs[0])  # shows the halo best
+        drawn = {id(key)} | {id(s) for s in extra_sections}
+    if not write_data:  # nothing is stored: evaluate only the planes that are drawn
+        secs = [s for s in secs if id(s) in drawn and "sections" in figures]
     if secs:
         steps = plots.section_steps(res, times)
         for sec in secs:
@@ -156,6 +160,14 @@ def full_report(  # noqa: C901
                 f"          ({sec.name}: {sec.points().shape[0]} points x {len(steps)} times, "
                 f"{time.perf_counter() - section_start_time:.1f} s)"
             )
+
+    fig(
+        "cooled_radius",
+        "How far the temperature change reaches into the rock",
+        plots.plot_cooled_radius,
+        res,
+        times=times,
+    )
 
     comparison: dict[str, Any] = {
         "engines": list(results_by_engine),
