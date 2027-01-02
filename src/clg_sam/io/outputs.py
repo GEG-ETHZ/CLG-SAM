@@ -5,6 +5,9 @@ input, geometry, all engines' time series and fields, sections, energy balance,
 convergence and timings, each dataset with units and a description
 (:func:`export_hdf5`, read back with :func:`read_results`).
 
+Next to it, ``results_table.csv`` lists the key results at chosen times
+(``output: results_table``, by default every month; :func:`export_results_table`).
+
 Optional extras (``output: formats: [csv, json, yaml, paraview]``): plain-text files in
 ``data/`` for tools that cannot read HDF5, and VTK files for ParaView in ``paraview/``
 (:func:`export_paraview`):
@@ -16,6 +19,7 @@ Optional extras (``output: formats: [csv, json, yaml, paraview]``): plain-text f
 ``rock_elements.csv``          SBT rock elements (end points, radius, geotherm)
 ``fluid_temperature.csv``      [time x node] fluid temperature [degC]
 ``fluid_pressure.csv``         [time x node] pressure [bar]
+``fluid_enthalpy.csv``         [time x node] specific enthalpy [kJ/kg]
 ``rock_wall_temperature.csv``  [time x element] borehole-wall temperature [degC]
 ``rock_heat_flux.csv``         [time x element] heat flux rock -> fluid [W/m]
 ``sections/<name>.csv``        rock temperature on section planes (long format)
@@ -38,7 +42,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .. import __version__
-from ..geometry import along_hole_coordinate
+from ..geometry import Branch, FlowNetwork, along_hole_coordinate
+from .case import DEFAULT_RESULTS_TABLE, TIME_UNITS, parse_time
 from .saved import config_to_dict
 
 if TYPE_CHECKING:
@@ -50,6 +55,7 @@ if TYPE_CHECKING:
     SectionData: TypeAlias = tuple[Section, Sequence[int], list[NDArray[np.float64]]]
 
 DAY = 86400.0
+HORIZONTAL_INCLINATION = 80.0  # [deg] from the vertical; results table: horizontal part of a coaxial well
 
 
 def _jsonable(o: Any) -> Any:
@@ -84,6 +90,7 @@ def summary(result: SimulationResult) -> dict[str, Any]:
     """Summary of one result: configuration, periods, energy balance, convergence and timings."""
     cfg = result.config
     timings = result.timings
+    two_phase_steps, two_phase_branches = result.two_phase()
     periods = [
         {
             "name": period.name,
@@ -125,6 +132,8 @@ def summary(result: SimulationResult) -> dict[str, Any]:
             "mean_iterations": float(result.iterations.mean()),
             "max_iterations": int(result.iterations.max()),
             "unconverged_steps": int(np.sum(~result.converged)),
+            "two_phase_steps": two_phase_steps,
+            "two_phase_branches": two_phase_branches,
         },
         "timings_s": _jsonable(timings),
         "interacting_rock_pairs": int(
@@ -300,6 +309,7 @@ def export_csv(result: SimulationResult, outdir: str | Path) -> list[Path]:
     for fname, matrix, prefix in (
         ("fluid_temperature.csv", result.node_temperature, "node"),
         ("fluid_pressure.csv", result.node_pressure / 1e5, "node"),
+        ("fluid_enthalpy.csv", result.node_enthalpy / 1e3, "node"),
         ("rock_wall_temperature.csv", result.rock_wall_temperature, "element"),
         ("rock_heat_flux.csv", result.rock_heat_flux, "element"),
     ):
@@ -308,6 +318,129 @@ def export_csv(result: SimulationResult, outdir: str | Path) -> list[Path]:
         written.append(csv_path)
 
     return written
+
+
+def _table_rows(time: NDArray[np.float64], times: float | str | Sequence[float | str]) -> NDArray[np.int64]:
+    """Indices of the time steps written to the results table, in order; the last step is always one.
+
+    ``times``: an interval, or a list of times. Each time is taken at the nearest step; times after
+    the end are left out. The work grows with the number of steps, however short the interval.
+    """
+    midpoints = 0.5 * (time[:-1] + time[1:])
+    if isinstance(times, (str, int, float)):
+        # step i is nearest to the times between the midpoints around it: does a multiple of the
+        # interval lie there?
+        interval = parse_time(times)
+        multiples = np.floor(np.concatenate([[0.0], midpoints, time[-1:]]) / interval)
+        rows = np.flatnonzero(np.diff(multiples) > 0)
+    else:
+        requested = np.array([parse_time(value) for value in times], dtype=float)
+        rows = np.searchsorted(midpoints, requested[requested <= time[-1] * (1 + 1e-9)])
+    return np.unique(np.append(rows, time.size - 1))
+
+
+def _table_points(net: FlowNetwork) -> list[tuple[str, Branch, float]]:
+    """``(column prefix, branch, position)`` of the points along the wells in the results table.
+
+    The position is the along-hole coordinate [m]. U-loop: the bottom of the injector, then the
+    start, middle and end of every lateral. Coaxial: the bottom of the well and the middle of its
+    horizontal part, if it has one, both in the annulus (the channel in contact with the rock).
+    """
+    along = along_hole_coordinate(net)
+    first = next(branch for branch in net.branches if net.cell_rock_element[branch.cells[0]] >= 0)
+    ends = [net.cell_upstream_node[first.cells[0]], net.cell_downstream_node[first.cells[-1]]]
+    points = [("bottom_hole", first, float(np.max(along[ends])))]  # CXC: the annulus starts at the bottom
+    if net.topology.startswith("coaxial"):
+        segments = net.rock_segments  # in order of measured depth
+        rise = np.abs(segments.end[:, 2] - segments.start[:, 2]) / segments.length
+        horizontal = np.flatnonzero(rise <= math.cos(math.radians(HORIZONTAL_INCLINATION)))
+        if horizontal.size:
+            runs = np.split(horizontal, np.flatnonzero(np.diff(horizontal) > 1) + 1)
+            depth = np.concatenate([[0.0], np.cumsum(segments.length)])
+            top, bottom = max(
+                ((depth[run[0]], depth[run[-1] + 1]) for run in runs), key=lambda r: r[1] - r[0]
+            )
+            points.append((f"{first.name}_horizontal_middle", first, float(0.5 * (top + bottom))))
+        return points
+    for branch in net.branches:
+        if branch.parallel_group is not None:
+            start = float(along[net.cell_upstream_node[branch.cells[0]]])
+            end = float(along[net.cell_downstream_node[branch.cells[-1]]])
+            for name, position in (("start", start), ("middle", 0.5 * (start + end)), ("end", end)):
+                points.append((f"{branch.name}_{name}", branch, position))
+    return points
+
+
+def _interpolation_weights(positions: NDArray[np.float64], position: float) -> NDArray[np.float64]:
+    """Weights of the values at ``positions`` that give the value at ``position`` (linear, clamped)."""
+    order = np.argsort(positions)
+    weights = np.empty(positions.size)
+    weights[order] = [np.interp(position, positions[order], unit) for unit in np.eye(positions.size)]
+    return weights
+
+
+def export_results_table(
+    result: SimulationResult,
+    path: str | Path,
+    times: float | str | Sequence[float | str] = DEFAULT_RESULTS_TABLE,
+) -> Path:
+    """CSV table of the key results, one row per requested time; returns ``path``.
+
+    ``times``: the interval between the rows, as days or with a unit ("1 month", "1 year"), or a list
+    of times. A row holds the time step nearest to the requested time; the end of the run is the last
+    row. Columns: wellhead, thermal power, bottom hole, and the start, middle and end of every lateral
+    (coaxial: the middle of the horizontal part), see docs/POSTPROCESSING.md. The enthalpy columns are
+    empty for results loaded from a file of version 0.1.0, which does not hold the enthalpy.
+    """
+    net = result.network
+    rows = _table_rows(result.time, times)
+    flowing = result.mass_flow[rows] > 0
+    node_enthalpy = result.node_enthalpy[rows]
+    columns: dict[str, NDArray[np.float64]] = {
+        "mass_flow_kg_s": result.mass_flow[rows],
+        # nothing is injected during shut-in: the prescribed inlet temperature is not that of a fluid
+        "inlet_temperature_C": np.where(flowing, result.inlet_temperature[rows], np.nan),
+        "inlet_pressure_bar": result.inlet_pressure[rows] / 1e5,
+        "inlet_enthalpy_kJ_kg": np.where(flowing, node_enthalpy[:, net.inlet_node], np.nan) / 1e3,
+        "outlet_temperature_C": result.outlet_temperature[rows],
+        "outlet_pressure_bar": result.outlet_pressure[rows] / 1e5,
+        "outlet_enthalpy_kJ_kg": node_enthalpy[:, net.outlet_node] / 1e3,
+        "rock_heat_flow_W": result.rock_heat_flow[rows],
+        "fluid_heat_flow_W": result.fluid_heat_flow[rows],
+        "cumulative_rock_heat_MWh": np.cumsum(result.rock_heat_flow * result.step_length)[rows] / 3.6e9,
+    }
+    along = along_hole_coordinate(net)
+    for name, branch, position in _table_points(net):
+        if branch.parallel_group is not None:
+            branch_fraction = result.branch_fractions[rows, net.cell_branch[branch.cells[0]]]
+            columns.setdefault(f"{branch.name}_mass_flow_kg_s", result.mass_flow[rows] * branch_fraction)
+        cells = branch.cells
+        nodes = np.append(net.cell_upstream_node[cells[0]], net.cell_downstream_node[cells])
+        weights = _interpolation_weights(along[nodes], position)
+        centres = 0.5 * (along[net.cell_upstream_node[cells]] + along[net.cell_downstream_node[cells]])
+        wall_temperature = result.rock_wall_temperature[np.ix_(rows, net.cell_rock_element[cells])]
+        columns[f"{name}_fluid_temperature_C"] = result.node_temperature[np.ix_(rows, nodes)] @ weights
+        columns[f"{name}_fluid_pressure_bar"] = result.node_pressure[np.ix_(rows, nodes)] @ weights / 1e5
+        columns[f"{name}_fluid_enthalpy_kJ_kg"] = node_enthalpy[:, nodes] @ weights / 1e3
+        columns[f"{name}_rock_wall_temperature_C"] = wall_temperature @ _interpolation_weights(
+            centres, position
+        )
+    values = np.column_stack(list(columns.values()))
+    path = Path(path)
+    _write_csv(
+        path,
+        ["time_days", "time_years", "period", *columns],
+        (
+            [
+                f"{result.time[step] / DAY:.8g}",
+                f"{result.time[step] / TIME_UNITS['year']:.8g}",
+                result.period_names[int(result.period[step])],
+                *("" if math.isnan(value) else f"{value:.8g}" for value in row),
+            ]
+            for step, row in zip(rows, values.tolist())
+        ),
+    )
+    return path
 
 
 def export_section(
@@ -427,7 +560,8 @@ def export_hdf5(
                                 outlet_pressure_bar, mass_flow_kg_s, rock_heat_flow_W,
                                 fluid_heat_flow_W, fluid_storage_heat_flow_W,
                                 cumulative_rock_heat_MWh, flow_fraction
-        /<engine>/fields/       fluid_temperature_C, fluid_pressure_bar [steps x nodes],
+        /<engine>/fields/       fluid_temperature_C, fluid_pressure_bar,
+                                fluid_enthalpy_kJ_kg [steps x nodes],
                                 rock_wall_temperature_C, rock_heat_flux_W_m [steps x elements]
         /<engine>/solver/       iterations, converged [steps]
         /<engine>/summary/      attrs: energy balance [J], final state, convergence, timings [s], options
@@ -598,6 +732,12 @@ def export_hdf5(
             for key, arr, unit, desc in (
                 ("fluid_temperature_C", result.node_temperature, "degC", "[steps x nodes] fluid temperature"),
                 ("fluid_pressure_bar", result.node_pressure / 1e5, "bar", "[steps x nodes] fluid pressure"),
+                (
+                    "fluid_enthalpy_kJ_kg",
+                    result.node_enthalpy / 1e3,
+                    "kJ/kg",
+                    "[steps x nodes] specific fluid enthalpy",
+                ),
                 (
                     "rock_wall_temperature_C",
                     result.rock_wall_temperature,
@@ -878,25 +1018,31 @@ def master_path(outdir: str | Path) -> Path:
     return out / f"{out.name}.h5"
 
 
-def write_outputs(
+def write_outputs(  # noqa: C901
     results: SimulationResult | dict[str, SimulationResult],
     outdir: str | Path,
     formats: Sequence[str] = (),
     sections: Sequence[SectionData] | None = None,
     case: Case | None = None,
     comparison: dict[str, Any] | None = None,
+    results_table: float | str | Sequence[float | str] = DEFAULT_RESULTS_TABLE,
 ) -> list[Path]:
-    """Write the master file ``<outdir>/<outdir name>.h5`` plus any optional extra exports.
+    """Write the master file ``<outdir>/<outdir name>.h5``, the results table and any optional extra exports.
 
     ``results``: a result or ``{engine: result}``. ``formats``: extra exports, ``csv``,
     ``json``, ``yaml`` (in ``<outdir>/data/``) and ``paraview`` (in ``<outdir>/paraview/``,
-    primary engine); the master file is always written.
+    primary engine); the master file is always written. ``results_table``: times of the rows of
+    ``<outdir>/results_table.csv`` (primary engine), see :func:`export_results_table`, or "none".
     ``sections``: optional list of ``(Section, steps, fields)``. Returns the written files.
     """
     if not isinstance(results, dict):
         results = {results.backend: results}
     out = Path(outdir)
     written = [export_hdf5(results, master_path(out), sections, case=case, comparison=comparison)]
+    first = next(iter(results.values()))
+    primary = results.get(case.primary_engine if case is not None else "Rust", first)
+    if results_table != "none":
+        written.append(export_results_table(primary, out / "results_table.csv", results_table))
     for name, result in results.items():
         data_dir = out / "data" / name
         if "csv" in formats:
@@ -905,7 +1051,6 @@ def write_outputs(
             written.append(export_summary(result, data_dir, "json"))
         if "yaml" in formats:
             written.append(export_summary(result, data_dir, "yaml"))
-    first = next(iter(results.values()))
     if "csv" in formats:
         for sec, steps, fields in sections or []:
             written.append(
@@ -918,6 +1063,5 @@ def write_outputs(
         scene_path.write_text(json.dumps(_jsonable(scene(first)), separators=(",", ":")), encoding="utf-8")
         written.append(scene_path)
     if "paraview" in formats:
-        primary = results.get(case.primary_engine if case is not None else "Rust", first)
         written += export_paraview(primary, out, sections if sections is not None else "auto")
     return written

@@ -10,6 +10,28 @@ the entries of every pull request merged before it.
 
 *(Nothing yet.)*
 
+## PR #14 — 2027-01-02: Table of key results
+
+Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/14).
+
+### Added
+
+- Every run writes `results_table.csv` next to the master file: mass flow, temperature,
+  pressure and enthalpy at the wellheads, thermal power and cumulative heat, and the fluid and
+  rock-wall conditions at the bottom hole and at the start, middle and end of every lateral
+  (coaxial wells: the middle of the horizontal part).
+- `output.results_table` sets its rows: an interval (`"1 month"` by default, `"1 year"`, a
+  number of days), a list of times, a CSV file of times, or `"none"`. The end of the run is
+  always the last row.
+- `clg_sam.io.export_results_table` writes the table from Python, also for loaded results;
+  `write_outputs` and `viz.full_report` take `results_table=`.
+- The fluid enthalpy at every node is kept: `result.node_enthalpy`, `fluid_enthalpy_kJ_kg` in the
+  master file and `fluid_enthalpy.csv`. Files written by version 0.1.0 do not hold it: they load
+  and plot as before, and the enthalpy columns of their table are empty.
+- A run warns when the fluid boils or condenses in the wells, where the single-phase model is not
+  reliable, and names the branches. The summary holds `two_phase_steps` and `two_phase_branches`;
+  in Python, `result.two_phase()`.
+
 ## PR #13 — 2027-01-02: More figures
 
 Part of #11. [Pull request](https://github.com/GEG-ETHZ/CLG-SAM/pull/13).

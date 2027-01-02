@@ -181,9 +181,9 @@ well:
 #  Use the same fluid in every period: to compare water and CO2, run the case once
 #  per fluid (switching fluids within a run is future work, docs/METHODOLOGY.md section 10).
 #  sCO2: keep inlet pressures above ~80 bar (single-phase model; two-phase flow
-#  is not simulated). If the friction loss exceeds the available pressure the run
-#  stops with an explanation (reduce the flow, raise the inlet pressure or enlarge
-#  the radii).
+#  is not simulated; the run warns if the fluid boils or condenses).
+#  If the friction loss exceeds the available pressure the run stops with an
+#  explanation (reduce the flow, raise the inlet pressure or enlarge the radii).
 
 #  Long or price-driven schedules: instead of the periods list, give a CSV file with
 #  one row per period (lines starting with # are comments):

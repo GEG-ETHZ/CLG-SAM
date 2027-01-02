@@ -149,9 +149,10 @@ well:
 #  Use the same fluid in every period: to compare water and CO2, run the case once
 #  per fluid (switching fluids within a run is future work, docs/METHODOLOGY.md section 10).
 #  sCO2: keep inlet pressures above ~80 bar (single-phase model; two-phase flow
-#  is not simulated). The narrow coaxial channels limit the flow rate: if the
-#  friction loss exceeds the available pressure the run stops with an
-#  explanation (reduce the flow, raise the inlet pressure or enlarge the radii).
+#  is not simulated; the run warns if the fluid boils or condenses).
+#  The narrow coaxial channels limit the flow rate: if the friction loss exceeds
+#  the available pressure the run stops with an explanation (reduce the flow,
+#  raise the inlet pressure or enlarge the radii).
 
 #  Long or price-driven schedules: instead of the periods list, give a CSV file with
 #  one row per period (lines starting with # are comments):
@@ -304,6 +305,12 @@ output:
                                             # with a unit (hour, day, week, month, year), e.g.
                                             # [5, "6 months", "2 years"]; or a .csv file with
                                             # one time per row, e.g. "times.csv"
+  results_table: "1 month"                  # rows of results_table.csv (wellhead, bottom hole and
+                                            # lateral conditions, thermal power): one row every
+                                            # interval ("1 month", "1 year"; a number = days); a
+                                            # list of times, e.g. [5, "6 months", "2 years"]; a
+                                            # .csv file with one time per row; or "none". The end
+                                            # of the run is always the last row
 
   sections:                                 # rock-temperature sections (stored in the .h5;
                                             # figure "sections")

@@ -34,6 +34,7 @@ from clg_sam import (
 from clg_sam.fluid_dynamics import WellboreFluidSolver
 from clg_sam.io import load_results, read_results, write_outputs
 from clg_sam.orchestrator import SimulationResult
+from clg_sam.properties import make_properties
 from clg_sam.viz import plots
 
 WATER = ConstantProperties()
@@ -203,6 +204,22 @@ def test_pressure_loss_is_friction_minus_drive(results: Results) -> None:
         assert loss + step_drive == pytest.approx(friction, rel=1e-3, abs=5.0)
 
 
+def test_thermosiphon_drive_of_boiling_fluid() -> None:
+    """Liquid and vapour together: the density comes from the enthalpy, as in the simulation."""
+    day = 86400.0
+    well = CoaxialWell(np.array([[0.0, 0, 0], [0, 0, -2000], [1500, 0, -2000]]), flow="CXA")
+    period = OperatingPeriod("circulation", 2 * day, "CO2", 10.0, 30.0, 72e5)
+    r = run_simulation(SimulationConfig(well, RockProperties(), [period], day, backend="NumPy"))
+    assert r.two_phase()[0] == 2
+    solver = WellboreFluidSolver(r.network, r.config.solver)
+    state = make_properties("CO2").state_from_enthalpy(r.node_pressure[-1], r.node_enthalpy[-1])
+    hydraulics = solver.cell_hydraulics(state, 10.0)
+    no_gravity = dataclasses.replace(hydraulics, gravity_pressure_drop=np.zeros(r.network.n_cells))
+    friction = -solver.march_pressure(no_gravity, 0.0)[r.network.outlet_node]
+    loss = r.inlet_pressure[-1] - r.outlet_pressure[-1]
+    assert loss + plots._thermosiphon_drive(r, [1])[0] == pytest.approx(friction, rel=1e-3)
+
+
 def test_pump_power(results: Results) -> None:
     r = results["Rust"]
     power = plots._pump_power(r, 0.5)
@@ -340,6 +357,10 @@ def test_output_formats(results: Results, tmp_path: Path, fmt: str) -> None:
             tmp_path / "data" / "Rust" / "fluid_temperature.csv", delimiter=",", skiprows=1
         )
         assert fluid_temperature_table.shape == (r.time.size, 2 + r.network.n_nodes)
+        fluid_enthalpy_table = np.loadtxt(
+            tmp_path / "data" / "Rust" / "fluid_enthalpy.csv", delimiter=",", skiprows=1
+        )
+        np.testing.assert_allclose(fluid_enthalpy_table[:, 2:], r.node_enthalpy / 1e3, rtol=1e-5)
     if fmt == "json":
         summary = json.loads((tmp_path / "data" / "Rust" / "summary.json").read_text(encoding="utf-8"))
         assert summary["backend"] == "Rust" and summary["steps"] == r.time.size
@@ -356,7 +377,8 @@ def test_master_file(results: Results, tmp_path: Path) -> None:
         sections=[(sec, steps, viz.section_fields(r, sec, steps))],
         comparison={"simulation": viz.agreement(results)},
     )
-    assert files == [out / "my_case.h5"]  # only the master file unless extras are asked for
+    # only the master file and the results table unless extras are asked for
+    assert files == [out / "my_case.h5", out / "results_table.csv"]
     d = read_results(files[0])
     assert d["attrs"]["engines"] == list(results)
     np.testing.assert_array_equal(d["Rust"]["wellhead"]["outlet_temperature_C"], r.outlet_temperature)

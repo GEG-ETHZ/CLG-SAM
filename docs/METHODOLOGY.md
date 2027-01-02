@@ -304,6 +304,7 @@ Properties come from **CoolProp** (Bell et al. 2014): IAPWS-95 for water (Wagner
 - **State variables:** every state is evaluated from **(p, h)**, the model's own variables. Mixing (p, T) and (p, h) lookups would give slightly inconsistent states with tabulated back-ends: near the sCO₂ pseudo-critical $c_p$ peak, CoolProp's tabulated (p, T) and (p, h) surfaces disagree by up to 3.7 kJ/kg, which would break energy conservation.
 - **Back-end:** `BICUBIC&HEOS` (default) uses CoolProp's bicubic tables, generated from the full equations of state. It is about 100 times faster than `HEOS` and smooth across the pseudo-critical region. A state the tables cannot resolve (for example exactly on the saturation line) is nudged slightly and retried; such events are counted.
 - **Constant properties:** an incompressible fluid with constant $\rho, c_p, \mu, k$ can be used for verification (it is also what NREL SBT v1 assumes).
+- **Limit: single-phase flow.** Below the critical pressure (CO2: 73.8 bar, water: 220.6 bar) a fluid can boil or condense. Where its enthalpy lies between those of saturated liquid and vapour, the model treats the mixture as one homogeneous fluid: the friction (§4.3) and heat-transfer (§4.4) correlations do not hold for it, so pressures and temperatures there, and downstream, are not reliable. A run reports the number of such time steps and the branches ([POSTPROCESSING.md](POSTPROCESSING.md#4-the-master-output-file)). Raise the inlet pressure to avoid it.
 
 **Compared with NREL's SBT.** v1 uses constant properties; v2 interpolates NREL's own CoolProp-generated (T, p) tables for water and CO2.
 
@@ -629,9 +630,9 @@ There are three ways to describe the operation:
 
 ### 7.4 Results
 
-A run returns a `SimulationResult` (in Python) and writes one master file, `output/<case>/<case>.h5` ([POSTPROCESSING.md](POSTPROCESSING.md#4-the-master-output-file)):
+A run returns a `SimulationResult` (in Python) and writes one master file, `output/<case>/<case>.h5` ([POSTPROCESSING.md](POSTPROCESSING.md#4-the-master-output-file)), plus the key results at chosen times in `results_table.csv` ([POSTPROCESSING.md](POSTPROCESSING.md#the-results-table)). The master file holds:
 - **wellhead series:** inlet and outlet temperature and pressure, mass flow, heat from the rock, energy stored, cumulative energy, fluid travel time, lateral flow split;
-- **fields along the wells:** fluid temperature and pressure at every node, rock-wall temperature and heat flux of every element;
+- **fields along the wells:** fluid temperature, pressure and enthalpy at every node, rock-wall temperature and heat flux of every element;
 - **rock-temperature sections:** rock temperature on the section planes;
 - **energy balance, convergence and timings**, and the complete input.
 

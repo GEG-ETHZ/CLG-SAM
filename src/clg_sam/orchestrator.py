@@ -170,6 +170,7 @@ class SimulationResult:
     converged: np.ndarray
     node_temperature: np.ndarray  # [steps, nodes] fluid temperature [degC]
     node_pressure: np.ndarray  # [steps, nodes] fluid pressure [Pa]
+    node_enthalpy: np.ndarray  # [steps, nodes] fluid enthalpy [J/kg] (NaN: from a file of version 0.1.0)
     rock_heat_flux: np.ndarray  # [steps, rock elements] heat from the rock face [W/m]
     rock_wall_temperature: np.ndarray  # [steps, rock elements] borehole-wall (rock-face) temperature [degC]
     branch_fractions: np.ndarray  # [steps, branches]
@@ -213,6 +214,23 @@ class SimulationResult:
                 np.sum(self.rock_heat_flow[in_period] * step_length[in_period])
             )
         return out
+
+    def two_phase(self) -> tuple[int | None, list[str]]:
+        """Number of time steps with liquid and vapour together in the wells, and the branches where.
+
+        The model is single-phase: friction and heat transfer are not reliable there. The step count
+        is None if the enthalpy is not known (file of version 0.1.0).
+        """
+        if np.isnan(self.node_enthalpy).all():
+            return None, []
+        net = self.network
+        properties = make_properties(self.config.periods[0].fluid, self.config.property_backend)
+        two_phase = properties.two_phase(self.node_pressure, self.node_enthalpy)
+        two_phase[self.mass_flow <= 0, net.inlet_node] = False  # shut in: the inlet values are not a fluid's
+        nodes: np.ndarray = np.any(two_phase, axis=0)
+        cells = nodes[net.cell_upstream_node] | nodes[net.cell_downstream_node]
+        names = [net.branches[i].name for i in np.unique(net.cell_branch[cells])]
+        return int(two_phase.any(axis=1).sum()), names
 
     def rock_temperature(self, points: np.ndarray, step: int | None = None) -> np.ndarray:
         """Rock temperature [degC] at ``points`` after ``step`` completed steps (default: end)."""
@@ -302,6 +320,7 @@ class Simulator:
             converged=[],
             node_temperature=[],
             node_pressure=[],
+            node_enthalpy=[],
             rock_heat_flux=[],
             rock_wall_temperature=[],
             branch_fractions=[],
@@ -442,6 +461,7 @@ class Simulator:
                 ("converged", diagnostics.converged),
                 ("node_temperature", state.temperature),
                 ("node_pressure", state.pressure),
+                ("node_enthalpy", state.enthalpy),
                 ("rock_heat_flux", state.rock_heat_flux),
                 ("branch_fractions", state.branch_fractions),
             ):
@@ -491,6 +511,7 @@ class Simulator:
             converged=np.asarray(rows["converged"], dtype=bool),
             node_temperature=np.array(rows["node_temperature"]),
             node_pressure=np.array(rows["node_pressure"]),
+            node_enthalpy=np.array(rows["node_enthalpy"]),
             rock_heat_flux=np.array(rows["rock_heat_flux"]),
             rock_wall_temperature=np.array(rows["rock_wall_temperature"]),
             branch_fractions=np.array(rows["branch_fractions"]),
