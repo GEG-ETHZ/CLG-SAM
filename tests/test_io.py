@@ -526,6 +526,29 @@ def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     assert cli(["check", str(bad)]) == 1
 
 
+def test_cli_benchmark(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reduced benchmark runs with both engines, on states the single-phase model covers."""
+    monkeypatch.setenv("RAYON_NUM_THREADS", str(os.cpu_count() or 1))  # the command sets it if missing
+    assert cli(["benchmark", "--quick", "--engines", "Rust,NumPy", "--outdir", str(tmp_path)]) == 0
+    assert "Numerical agreement" in (tmp_path / "benchmark_report.md").read_text(encoding="utf-8")
+    report = json.loads((tmp_path / "benchmark.json").read_text(encoding="utf-8"))
+    assert list(report["cases"]) == ["uloop", "coaxial"]
+    for case in report["cases"].values():
+        assert list(case["runs"]) == ["Rust", "NumPy"]
+        for run in case["runs"].values():
+            assert run["unconverged_steps"] == run["two_phase_steps"] == 0
+            assert run["energy"]["relative_residual"] < 1e-5
+            assert run["energy"]["rock_heat_charge_J"] < 0 < run["energy"]["rock_heat_extract_J"]
+        agreement = case["agreement"]
+        assert agreement["coupled_Rust_vs_NumPy"]["outlet_temperature_max_abs_K"] < 1e-8
+        assert agreement["Rust_vs_NumPy_engine"]["history_max_rel"] < 1e-10
+        assert agreement["field_Rust_vs_NumPy_max_abs_K"] < 1e-8
+    assert set(report["stress"]["variants"]) == {"screened", "dense"}
+    for cases in ("u-loop", ","):  # an unknown name, an empty list
+        with pytest.raises(SystemExit):
+            cli(["benchmark", "--quick", "--cases", cases, "--outdir", str(tmp_path)])
+
+
 def test_infeasible_operating_point_is_explained() -> None:
     from clg_sam.fluid_dynamics import OperatingPointError
 

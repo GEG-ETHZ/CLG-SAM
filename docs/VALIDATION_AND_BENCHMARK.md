@@ -37,12 +37,12 @@ uv run just benchmark
 # or: uv run clg-sam benchmark
 ```
 
-The benchmark runs two cycles of:
-1. water charging at 160 °C for 3 days;
+The benchmark runs two storage cycles with water at 150 bar inlet pressure:
+1. charging at 160 °C for 3 days;
 2. a 12 h shut-in soak;
-3. sCO₂ extraction at 35 °C for 3 days.
+3. extraction with 35 °C injection for 3 days.
 
-That is 624 steps of 30 min each, run on both topologies with the Rust engine. A 5-year stress test of the engine follows. Every result is checked against the NumPy/SciPy reference implementation.
+That is 624 steps of 30 min each, run on both topologies with the Rust engine. The flow is 25 kg/s in the U-loop and 15 kg/s in the coaxial well. The water stays liquid everywhere and every step converges, so the timings are not affected by states that the single-phase model does not cover. The U-loop keeps equal segments of up to 100 m (no shorter ones at the junctions), so that timings can be compared between versions. A 5-year stress test of the engine follows. Every result is checked against the NumPy/SciPy reference implementation.
 
 The full report goes to `results/benchmark_report.md` and the figures to `results/`. These outputs are generated locally and are not version-controlled.
 
@@ -54,21 +54,20 @@ The numbers below were measured on an Apple-silicon Mac with 16 logical CPUs, us
 
 | case | wall | rock model (tables + history) | CoolProp | assembly + sparse solves | energy-balance residual |
 |---|---|---|---|---|---|
-| U-loop, 3 laterals, 130 cells | 1.14 s | 85 ms | 0.28 s | 0.21 s | 1.3e-6 |
-| Coaxial, vertical + 1 km horizontal, 120 cells | 1.03 s | 41 ms | 0.25 s | 0.18 s | 2.6e-5 |
+| U-loop, 3 laterals, 130 cells | 0.91 s | 83 ms | 0.21 s | 0.16 s | 3.8e-8 |
+| Coaxial, vertical + 1 km horizontal, 120 cells | 0.76 s | 40 ms | 0.18 s | 0.12 s | 2.6e-7 |
 
 The Rust engine matches the NumPy/SciPy reference:
-- response tables to about 1e-15;
-- history term to about 4e-15;
-- 3D rock field to about 2e-13 K, against disturbances of up to 90 K.
+- response tables to better than 1e-15;
+- history term to about 2e-15 (1e-14 in the stress test below);
+- 3D rock field to about 3e-13 K, against disturbances of up to 87 K in the rock (near the injector toe of the U-loop, where the equal segments exaggerate them, [METHODOLOGY.md §2](METHODOLOGY.md#2-geometry-and-discretisation)). The report prints 156 K, because its comparison also uses grid points inside the boreholes.
 
-At these problem sizes the rock model takes about 7 % of the wall time. The wellbore assembly and sparse solve run in the Rust engine, 2.8 times faster than the NumPy/SciPy reference. Most of the remaining time is CoolProp and the Python Picard loop.
+At these problem sizes the rock model takes 5–9 % of the wall time. The wellbore assembly and sparse solve run in the Rust engine, about 3 (U-loop) to 3.5 times (coaxial) faster than the NumPy/SciPy reference (`--engines Rust,NumPy`). Most of the remaining time is CoolProp and the Python Picard loop.
 
 On the template U-loop case (21 days, 504 hourly steps), the isolated engine kernels run faster than the NumPy reference by:
-- about 130× for the response tables;
-- about 20× for the 3D rock field.
-
-The history kernel itself is a short dot product per element pair (about 2 µs per step here) in both engines.
+- about 100× for the response tables;
+- about 6× for the history term, evaluated with the complete history of 504 blocks (0.19 ms instead of 1.1 ms per step);
+- about 35× for the 3D rock field (400 points).
 
 Use `viz.plot_runtime` to measure this on your own case.
 

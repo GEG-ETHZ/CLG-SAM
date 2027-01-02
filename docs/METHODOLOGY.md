@@ -69,7 +69,7 @@ wellbore model                                 rock model (SBT)
 
 In the 10-year example (`examples/uloop_circulation_10yr.yaml`, 30 °C injection), after 10 years:
 
-| segments | number | outlet | heat extracted | coldest rock 0.5 / 1 m from the injector toe | rock 5 m below the toe |
+| segments | number | outlet | heat extracted | coldest rock 0.5 / 1 m from the injector toe (any direction, outside the boreholes) | rock 5 m below the toe |
 |---|---|---|---|---|---|
 | uniform, up to 100 m (`junction_segment_length_m: 100`) | 160 | 73.54 °C | 237.3 GWh | −86 / −67 °C | 82.6 °C |
 | uniform, 25 m | 592 | 73.41 °C | 236.5 GWh | −15 / −1 °C | 101.5 °C |
@@ -104,8 +104,8 @@ The first term is convection at the inner wall (§4.4); the sum covers casing, c
 In a U-loop, `vertical_section` applies to the injector and the producer, and `lateral_section` to the laterals. `producer_section` gives the producer its own build-up, for example insulated tubing, and `depth_range_m: [top, bottom]` limits it to a depth interval (cells whose midpoint lies inside; elsewhere the producer keeps `vertical_section`).
 
 Insulation pays off only where the produced fluid is hotter than the surrounding rock, i.e. in the upper part of the producer; deeper down it blocks a heat gain. Two examples:
-- 3 kg/s of water arriving at 79 °C at the bottom of a 2 km producer: a 20 mm insulation layer (k = 0.02 W/m/K) over the whole producer raises the outlet temperature from 55 °C to 76 °C after 5 days.
-- 8 km deep U-loop, 3 km lateral, 30 kg/s water injected at 60.65 °C, cased and cemented: insulated tubing (10 mm, k = 0.02 W/m/K) over the upper 2500 m raises the energy produced in 25 years by 3.4 % (981 → 1014 GWh); over the whole producer it lowers it by 12 % (859 GWh), because below about 2.5 km the rock is hotter than the produced fluid.
+- 2 km deep U-loop, 3 km lateral, 3 kg/s water (constant properties) injected at 30 °C, which arrives at 79 °C at the bottom of the producer: a 20 mm insulation layer (k = 0.02 W/m/K) over the whole producer raises the outlet temperature from 55 °C to 76 °C after 5 days.
+- The 10-year example (`examples/uloop_circulation_10yr.yaml`) changed to 8 km deep wells 3 km apart, one straight lateral and 30 kg/s water injected at 60.65 °C and 100 bar for 25 years: a 10 mm insulation layer (k = 0.02 W/m/K) inside the casing of the producer's upper 2500 m raises the energy produced by 4.5 % (1159 → 1211 GWh); over the whole producer it lowers it by 15 % (990 GWh), because below about 2.5 km the rock is hotter than the produced fluid.
 
 ### 2.1 Where the wellbore diameter enters
 
@@ -173,7 +173,7 @@ $k$ is the rock conductivity, $\alpha$ the diffusivity, and $Fo = \alpha t/r^2$ 
 
 $$g_\text{ils}(Fo) = \frac{E_1\!\left(1/(4 Fo)\right)}{4\pi}$$
 
-It uses the same finite-length correction. It is accurate only once heat has spread well beyond the borehole, at about $Fo \gtrsim 20$, which for a 0.1 m radius is after about 2–3 days. Before that it misses the heat absorbed close to the well. The option exists to show how much the cylinder matters: about 5–8 K in the outlet temperature in the first hours after every change of operation, and almost nothing over years (§9.4).
+It uses the same finite-length correction. It is accurate only once heat has spread well beyond the borehole, at about $Fo \gtrsim 20$, which for a 0.1 m radius is after about 2–3 days. Before that it misses the heat absorbed close to the well. The option exists to show how much the cylinder matters: about 8–10 K in the outlet temperature in the first hours after a change of operation, and almost nothing over years (§9.4).
 
 **Which to use.** Use `"cylinder"` for all studies, and certainly whenever the wellbore diameter, short time steps or cyclic operation matter. `"line"` is a comparison option only.
 
@@ -247,7 +247,7 @@ $$q_\text{merged} = \frac{q_b\,(t_{b+1} - t_b) + q_{b+1}\,(t_{b+2} - t_{b+1})}{t
 - last month is kept in blocks of about 2–3 days;
 - last year is kept in blocks of about a month.
 
-The number of blocks grows only logarithmically with time: 2160 hourly steps become 89 blocks, and 5 years of daily steps become 86 blocks.
+The number of blocks grows only logarithmically with time: 2160 hourly steps become 89 blocks, and 5 years of daily steps become 86 blocks (held at the end of the run).
 
 **Example** (hourly steps, `merge_ratio` 0.1, looking back from today):
 
@@ -277,7 +277,7 @@ $$T(x, t) = T_0(z) - \sum_k \sum_j \left(q_j^{k} - q_j^{k-1}\right) F_j(x, t - t
 
 It is used for section plots, 3D views and ParaView files. It needs only the geometry and the saved heat-flow history, so it can be evaluated after a run, from the saved results file, at any point and any saved time. NREL's script does not compute the rock field.
 
-Heat spreads by diffusion: the change in heat extraction that started at $t_k$ has reached a distance of a few diffusion lengths $2\sqrt{\alpha (t - t_k)}$ and nothing beyond. Every term of the sum carries $\operatorname{erfc}(\rho \beta_k)$, $\beta_k = 1/(2\sqrt{\alpha (t - t_k)})$, and $\operatorname{erfc}(6) = 2.2 \times 10^{-17}$. A term with $\rho \beta_k \ge 6$ is therefore taken as zero and not evaluated; it lies below the round-off of the sum, so the field is the same to the last digits. The rule depends only on the distance and the age, so it holds for any rock properties, geometry or time step. It matters most without pulse merging, where the many recent short blocks have reached only the rock next to the wells: in a typical case about 80 % of the terms are skipped.
+Heat spreads by diffusion: the change in heat extraction that started at $t_k$ has reached a distance of a few diffusion lengths $2\sqrt{\alpha (t - t_k)}$ and nothing beyond. Every term of the sum carries $\operatorname{erfc}(\rho \beta_k)$, $\beta_k = 1/(2\sqrt{\alpha (t - t_k)})$, and $\operatorname{erfc}(6) = 2.2 \times 10^{-17}$. A term with $\rho \beta_k \ge 6$ is therefore taken as zero and not evaluated; it lies below the round-off of the sum, so the field is the same to the last digits. The rule depends only on the distance and the age, so it holds for any rock properties, geometry or time step. It matters most without pulse merging, where the many recent short blocks have reached only the rock next to the wells: for a cross-section of a lateral, or of the horizontal part of a coaxial well, three diffusion lengths to each side, 90–99 % of the terms (points × elements × blocks) are skipped in the example and template cases.
 
 ### 3.10 Rock model: summary of the comparison with NREL
 
@@ -362,7 +362,7 @@ The film coefficient is $h = Nu\,k_\text{fluid} / D_h$ with:
 - the colder and the warmer of $T_b$ and $T_w$ are used in the exponent rule, so it also covers cooling;
 - below the critical pressure, $n = 0.4$.
 
-The property factor corrects the turbulent part only; laminar and stagnant flow keep the Gnielinski/VDI laminar values. In the U-loop template run with CO2 in every period (charge at 160 °C, soak, extraction), it changes the Nusselt number by −7 to +3 %. The outlet temperature still changes by less than 0.02 K, because the film takes only about 1–1.5 % of the temperature difference between the fluid and the undisturbed rock. In a closed loop the rock limits the heat flow (§9.4).
+The property factor corrects the turbulent part only; laminar and stagnant flow keep the Gnielinski/VDI laminar values. In the U-loop template run with CO2 in every period (charge at 160 °C, soak, extraction), it changes the Nusselt number by −7 to +3 % at the end of the periods, and by −13 to +4 % over the whole run. The outlet temperature still changes by less than 0.02 K, because the film takes only about 1–1.5 % of the temperature difference between the fluid and the undisturbed rock (up to 4 % in the first hours of a period). In a closed loop the rock limits the heat flow (§9.4).
 
 **Exchange temperature.** The fluid temperature used for the heat exchange of a cell is a weighted mean of its two nodes, $\bar T_c = \theta_c T_d + (1 - \theta_c) T_u$, with
 
@@ -388,7 +388,7 @@ $$C\,\frac{T_s - T_s^\text{old}}{\Delta t} = q_r - q_f$$
 In a coaxial well, the tube layers (steel, insulation) form a second node between the two channels. The rock model receives $q_r$, and the energy balance counts the heat stored in the solids.
 
 - **Without capacity**, the node is a pure series resistance, so the model reduces exactly to the steady layers (this is tested).
-- **In the template cases**, steel and cement change the outlet temperature at the end of the 1-day shut-in by 2.2 K (U-loop) and 5.3 K (coaxial). In the 10-year example (`examples/uloop_circulation_10yr.yaml`) the effect reaches 3.7 K after 1.5 hours and is gone after a month (§9.4).
+- **In the template cases**, steel and cement change the outlet temperature at the end of the 1-day shut-in by 2.2 K (U-loop) and 5.3 K (coaxial). In the 10-year example (`examples/uloop_circulation_10yr.yaml`) the effect reaches 7.2 K after 2.4 hours and is below 0.02 K after a month (§9.4).
 
 **Compared with NREL's SBT.** No heat storage in solids; open holes (coaxial: a tube-wall resistance only).
 
@@ -414,7 +414,7 @@ The results contain the **fluid travel time** from the injector wellhead to the 
 - one flow path (coaxial, single lateral): $t = \sum_c m_c / \dot m_c$ along the path;
 - several laterals: every path (injector + one lateral + producer) has its own time. `travel_time_min` and `travel_time_max` are the fastest and slowest path. `travel_time` is the mean over the flow, which equals the fluid mass in the loop divided by the mass flow.
 
-The travel time sets how long a change at the injector takes to reach the producer; it is about 7.5 h in the 10-year example (§9.3). It changes over a run because the density changes with temperature.
+The travel time sets how long a change at the injector takes to reach the producer; it is about 10 h in the 10-year example (`examples/uloop_circulation_10yr.yaml`). It changes over a run because the density changes with temperature.
 
 ### 4.9 Coaxial wells: how injection and production share one borehole
 
@@ -453,13 +453,13 @@ With heat-storing layers (§4.5), path 1 gets a solid node between the annulus a
 
 Which configuration produces more depends on the insulation, the flow and the time. In the example cases (2 km TVD, 1.5 km horizontal, 50 t/h, 30 °C injection, 10 years), CXA ends at 36.9 °C and CXC at 36.5 °C, and CXA extracts about 8 % more heat (37.0 vs 34.2 GWh).
 
-The same short-circuit matters for **storage**. While hot fluid is injected down the annulus, part of its heat crosses directly into the returning tube flow instead of going into the rock. In the seasonal-storage example (130 °C injection, 3.8 km heat-exchanging length), the outlet averages 103 °C during injection (115 °C at the end): the fluid leaves only about 27 K of its temperature in the ground per pass. Per annual cycle the coaxial well stores 2.18 GWh and recovers 1.46 GWh (67 %). The U-loop example averages 81 °C at the outlet, and stores 4.58 GWh and recovers 3.28 GWh per cycle (72 %). Its injector and producer are separate boreholes, and it is longer (10.2 km). Injecting down the tube instead (CXC) stores 6 % more but recovers 8 % less: the short-circuit moves from the injection to the production period. Better tube insulation reduces it in both.
+The same short-circuit matters for **storage**. While hot fluid is injected down the annulus, part of its heat crosses directly into the returning tube flow instead of going into the rock. In the seasonal-storage example (130 °C injection, 3.8 km heat-exchanging length), the outlet averages 113 °C over the time of injection (115 °C at the end): the fluid leaves only about 17 K of its temperature in the ground per pass. Per annual cycle the coaxial well stores 2.18 GWh and recovers 1.46 GWh (67 %). The U-loop example averages 94 °C at the outlet (98 °C at the end), so its fluid leaves about 36 K in the ground, twice as much; it stores 4.58 GWh and recovers 3.28 GWh per cycle (72 %). Its injector and producer are separate boreholes, and it is longer (10.2 km). Injecting down the tube instead (CXC) stores 6 % more but recovers 8 % less: the short-circuit moves from the injection to the production period. Better tube insulation reduces it in both.
 
 **Hydraulics.** Each channel has its own flow area, hydraulic diameter and friction:
 - annulus: $D_h = 2(r_{ao} - r_{to})$, with the exact laminar concentric-annulus friction factor (§4.3) and annulus Nusselt numbers (§4.4);
 - tube: $D_h = 2 r_{ti}$.
 
-The pressure is marched down the injection channel and up the production channel. In the examples the narrow tube makes the total friction loss about 12 bar, so the outlet pressure is lower than the inlet pressure despite the thermosiphon.
+The pressure is marched down the injection channel and up the production channel. In the examples the narrow tube makes the total friction loss about 13 bar, so the outlet pressure is lower than the inlet pressure despite the thermosiphon (by about 12 bar in the 10-year examples).
 
 **Assumptions.**
 - The tube is concentric (no eccentricity), and both channels have the same length and trajectory.
@@ -535,7 +535,7 @@ Convergence requires all three of:
 - the relative pressure change below `tolerance_pressure_rel`;
 - equal lateral pressure drops within `tolerance_lateral_imbalance_rel`.
 
-The energy balance of the whole run is checked and reported: heat from the rock = energy carried away + energy stored in the fluid and the solids. Its relative residual is typically below $10^{-6}$.
+The energy balance of the whole run is checked and reported: heat from the rock = energy carried away + energy stored in the fluid and the solids. Its relative residual is typically below $10^{-6}$ with water; with CO2 it is larger, $10^{-5}$ to $10^{-4}$ in the template cases.
 
 **Compared with NREL's SBT.** v1 also solves fluid temperatures, wall temperatures and heat flows together in one linear system per step, with the current pulse implicit. v2 iterates that system with the property and pressure update each step.
 
@@ -682,7 +682,7 @@ The rock temperature anywhere can be computed afterwards, also from the saved fi
 - the Jackson exponent rules, the pseudo-critical temperature of CO2 against NIST data, and that the Jackson correction leaves laminar flow unchanged;
 - step-by-step operation (`advance`) reproduces a complete run, including the automatic growth of the rock tables;
 - travel time of a single flow path equals the fluid mass divided by the mass flow;
-- energy conservation of every run (relative residual typically below $10^{-6}$).
+- energy conservation of every run (size of the residual: §5).
 
 ---
 
@@ -727,7 +727,7 @@ The U-loop difference comes from the first-order upwind scheme of NREL's wellbor
 
 `viz.plot_reference_comparison` draws NREL as markers and CLG-SAM as a line.
 
-The 10-year example `examples/uloop_circulation_10yr.yaml` (2 km deep wells 1.5 km apart, 4 laterals, water at 50 t/h, 30 °C injection; 373 m³ of water in the loop, fluid travel time about 7.5 h):
+**The case of this section** is a 2 km deep variant of the 10-year example: `examples/uloop_circulation_10yr.yaml`, whose wells are 4 km deep, with `depth_m: 2000` for both wells and equal segments (`junction_segment_length_m: 100`), as NREL uses them. The wells are 1.5 km apart, with 4 laterals, water at 50 t/h and 30 °C injection; the loop holds 373 m³ of water and the fluid travel time is about 7.5 h.
 
 | model | T_out after 10 years | \|ΔT_out\| to CLG-SAM after 10 years | max \|ΔT_out\| after the first day | time steps | run time |
 |---|---|---|---|---|---|
@@ -758,20 +758,20 @@ With fluid storage, the outlet first rises as the hot fluid that rested at depth
 
 With matched assumptions, CLG-SAM reproduces each version at every output time from the first 100 s step on. The remaining difference to the full CLG-SAM model comes from its physics: cased and cemented vertical wells, Gnielinski, isothermal surface, and heat storage in the steel and cement. Since the transport delay is real, the v1-like start-up is the physically correct one for a loop with a large fluid volume.
 
-**Short times.** In the comparison figure, CLG-SAM has its first point at the end of its first step (15 min in the 10-year example; earlier versions of the case used 1 h), whereas NREL starts with 100 s steps. There is no technical barrier: with `time_step_hours: 0.0278` (100 s) and `time_step_growth`, CLG-SAM has points from 100 s on, at the cost of a few extra steps (§7.3).
+**Short times.** In the comparison figure, CLG-SAM has its first point at the end of its first step (15 min in the 10-year example), whereas NREL starts with 100 s steps. There is no technical barrier: with `time_step_hours: 0.0278` (100 s) and `time_step_growth`, CLG-SAM has points from 100 s on, at the cost of a few extra steps (§7.3).
 
 ### 9.4 How much each modelling choice matters
 
 Each option was switched on its own against the case as given (cylinder self response, isothermal surface, Gnielinski, heat-storing steel and cement), and the maximum change of the outlet temperature is listed:
 
-| option | U-loop template (water: 10 d charge at 160 °C, 1 d soak, 10 d extraction) | 10-year example (`uloop_circulation_10yr`) |
+| option | U-loop template (water: 10 d charge at 160 °C, 1 d soak, 10 d extraction) | 10-year example (`uloop_circulation_10yr`, 4 km deep) |
 |---|---|---|
-| `self_response: "line"` | max \|ΔT_out\| 7.5 K; +4.4 K at the end of the soak; extracted energy +2.6 % | 4.7 K after 2.4 h; < 0.02 K after a month; < 0.001 K after 10 years |
-| `ground_surface: "insulated"` / `"none"` | < 0.001 K | 0.0006 K / 0.0003 K after 10 years (at most 0.001 K) |
-| `heat_transfer_model: "jackson"` | 0.004 K (with CO2 in every period: 0.016 K) | 0.008 K |
-| `heat_transfer_model: "dittus-boelter"` | 0.86 K; extracted energy −0.06 % | 0.03 K |
-| no layer heat storage (steel, cement) | max 3.5 K; −2.2 K at the end of the soak; extracted energy +0.2 % | 3.7 K after 1.5 h; < 0.003 K after a month |
-| `fluid_heat_storage: false` | – | 28 K after 15 min (start-up; §9.3); 0.02 K after a month |
+| `self_response: "line"` | max \|ΔT_out\| 7.5 K; +4.4 K at the end of the soak; extracted energy +2.6 % | 10.2 K after 4 h; < 0.06 K after a month; < 0.001 K after 10 years |
+| `ground_surface: "insulated"` / `"none"` | < 0.001 K | 0.0009 K / 0.0005 K after 10 years (the largest change) |
+| `heat_transfer_model: "jackson"` | 0.004 K (with CO2 in every period: 0.016 K) | 0.006 K |
+| `heat_transfer_model: "dittus-boelter"` | 0.86 K; extracted energy −0.06 % | 0.04 K; extracted energy −0.04 % |
+| no layer heat storage (steel, cement) | max 3.5 K; −2.2 K at the end of the soak; extracted energy +0.2 % | 7.2 K after 2.4 h; < 0.02 K after a month |
+| `fluid_heat_storage: false` | – | 39 K after 0.5 h (start-up; §9.3); 0.07 K after a month |
 
 **Conclusions:**
 - In cyclic and short-term operation, the cylinder self response, the heat stored in the fluid and the heat stored in the casing matter most: all three act when the heat flow changes.
@@ -782,7 +782,7 @@ Each option was switched on its own against the case as given (cylinder self res
 
 U-loop template (water), 40 d charge / 10 d soak / 40 d extract, compared with 1 h uniform steps:
 
-| setting | steps | history blocks | max \|ΔT_out\| at period ends | extracted energy |
+| setting | steps | history blocks at the end | max \|ΔT_out\| at period ends | extracted energy |
 |---|---|---|---|---|
 | 1 h uniform (reference) | 2160 | 2160 | – | 1674.8 MWh |
 | 1 h, merging (ratio 0.1) | 2160 | 89 | 0.005 K | 1675.0 MWh |
@@ -797,13 +797,13 @@ Measured on an Apple-silicon Mac with 16 threads:
 
 | task | Rust engine | NumPy reference |
 |---|---|---|
-| template U-loop, 21 days, 504 hourly steps (whole run) | 0.70 s | 1.25 s |
-| of which: linear system (assembly + solve) | 0.19 s | 0.41 s |
-| of which: rock history | 0.05 s | 0.32 s |
+| template U-loop (116 elements), 21 days, 504 hourly steps (whole run) | 0.69 s | 1.23 s |
+| of which: linear system (assembly + solve) | 0.19 s | 0.40 s |
+| of which: rock history | 0.05 s | 0.31 s |
 | 5 years of daily steps, 130 elements: history march with merging | 0.08 s | 0.63 s |
 | the same without merging | 0.71 s | 4.4 s |
 
-What remains is mostly CoolProp (about 0.14 s) and the Python Picard loop, see §10. `uv run just benchmark` (or `uv run clg-sam benchmark`) reproduces the engine benchmark.
+What remains of the template run is mostly CoolProp (about 0.14 s) and the Python Picard loop, see §10. `uv run just benchmark` (or `uv run clg-sam benchmark`) reproduces the engine benchmark.
 
 ---
 

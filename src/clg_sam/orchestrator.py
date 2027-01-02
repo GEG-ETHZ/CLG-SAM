@@ -9,7 +9,7 @@ Typical use::
         well=CoaxialWell(vertical_trajectory(3000.0)),
         rock=RockProperties(),
         periods=[OperatingPeriod("charge", 3 * 86400, "Water", 15.0, 150.0, 120e5),
-                OperatingPeriod("extract", 3 * 86400, "CO2", 20.0, 35.0, 100e5)],
+                OperatingPeriod("extract", 3 * 86400, "Water", 20.0, 35.0, 120e5)],
         time_step=1800.0,
         backend="Rust",            # BackendEngine = 'Rust' | 'NumPy'
     )
@@ -28,8 +28,8 @@ Each time step: (1) the backend evaluates the SBT history convolution once;
 (2) the wellbore solver iterates hydraulics, CoolProp properties, the
 lateral flow split and the implicit energy/rock system to convergence;
 (3) the converged heat extraction is appended to the rock history.
-The rock history persists across periods, so heat stored by one fluid is
-recovered by the next.
+The rock history persists across periods, so heat stored in one period is
+recovered in the next.
 """
 
 from __future__ import annotations
