@@ -27,7 +27,7 @@ CLG-SAM is developed within Geothermal Energy and Geofluids (GEG), ETH Zurich.
 - **Rock:** SBT model with thermal interference between laterals, ground-surface effect, and the rock temperature anywhere around the wells.
 - **Fast:** the rock model and the linear solves run in a Rust engine. A NumPy implementation of the same algorithm is the reference, and the two agree to round-off.
 - **Validated** against NREL's SBT code.
-- **Outputs:** one HDF5 results file per run, figures, a Markdown report, ParaView files and an HTML viewer.
+- **Outputs:** one HDF5 results file and a CSV table of the key results per run, figures, a Markdown report, ParaView files and an HTML viewer.
 
 ## Install
 
@@ -50,7 +50,7 @@ To change the code, clone the repository instead: [CONTRIBUTING.md](https://gith
    ```bash
    clg-sam check my_case.yaml
    ```
-4. Run it. The results go to `output/my_case/my_case.h5`, next to the input file:
+4. Run it. The results go to `output/my_case/` next to the input file: everything in `my_case.h5`, the key results in `results_table.csv`:
    ```bash
    clg-sam run my_case.yaml
    ```
@@ -115,6 +115,8 @@ d = read_results("output/my_case/my_case.h5")         # nested dicts of NumPy ar
 results = load_results("output/my_case/my_case.h5")   # the same results as after a run, ready to plot
 ```
 
+It also writes `results_table.csv`, the key results every month: temperature, pressure and enthalpy at the wellheads, at the bottom hole and along the laterals, and the thermal power. `results_table` under `output` sets another interval (`"1 year"`) or a list of times.
+
 Optional extras, selected under `output` in the input file:
 - figures;
 - CSV, JSON or YAML exports;
@@ -142,7 +144,7 @@ On NREL SBT's own examples with matching closures, the outlet temperature after 
 
 ## Limitations
 
-- **Single-phase flow only.** States on the saturation line are moved to the nearest single-phase state and counted in `FluidProperties.saturation_hits`. With sCO₂, keep the inlet pressure above about 80 bar.
+- **Single-phase flow only.** A run warns if the fluid boils or condenses in the wells: friction and heat transfer are then not reliable. With sCO₂, keep the inlet pressure above about 80 bar.
 - **Quasi-steady momentum:** no pressure-wave transients, and the mass flow is constant along each branch within a step. Both are appropriate for time steps of minutes and longer.
 - **No junction (minor) losses.**
 - **Rock** is homogeneous and conduction-only, as SBT assumes: no groundwater flow, no layering.

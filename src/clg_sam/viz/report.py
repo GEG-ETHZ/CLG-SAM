@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from ..io.case import FIGURES, KEY_FIGURES
+from ..io.case import DEFAULT_RESULTS_TABLE, FIGURES, KEY_FIGURES
 from ..io.outputs import _jsonable, write_outputs
 from . import plots
 from .compare import agreement, benchmark_engines
@@ -42,6 +42,7 @@ def full_report(  # noqa: C901
     sections: Sequence[Section] | str = "auto",
     extra_sections: Sequence[Section] = (),
     times: str | Sequence[float | str] = "auto",
+    results_table: float | str | Sequence[float | str] = DEFAULT_RESULTS_TABLE,
     section_resolution: int = 121,
     figure_format: str = "png",
     viewer: bool = False,
@@ -54,7 +55,7 @@ def full_report(  # noqa: C901
     write_data: bool = True,
     verbose: bool = True,
 ) -> Path:
-    """Write the master file ``<outdir>/<outdir name>.h5``, figures and ``report.md`` into ``outdir``.
+    """Write the master file ``<outdir>/<outdir name>.h5``, the results table, figures and ``report.md``.
 
     Parameters mirror the ``[output]`` table of the input file:
     ``figures`` ("key" = wellhead, energy, well and along-hole profiles, one rock section; "all";
@@ -65,6 +66,8 @@ def full_report(  # noqa: C901
     :class:`Section`), ``extra_sections`` (added to the automatic ones),
     ``times``: when the profile and section figures are drawn and the sections stored ("auto",
     "period_ends", "end" or a list of times, see :func:`clg_sam.viz.snapshot_times`),
+    ``results_table``: times of the rows of ``results_table.csv`` (an interval, a list of times or
+    "none", see :func:`clg_sam.io.export_results_table`),
     ``viewer`` (HTML).
     ``case``: the :class:`~clg_sam.io.Case`, stored in the master file's ``/input``.
     ``write_data=False`` only draws (e.g. for results loaded from a master file).
@@ -194,12 +197,19 @@ def full_report(  # noqa: C901
 
     if write_data:
         files = write_outputs(
-            results_by_engine, out, formats=formats, sections=sec_data, case=case, comparison=comparison
+            results_by_engine,
+            out,
+            formats=formats,
+            sections=sec_data,
+            case=case,
+            comparison=comparison,
+            results_table=results_table,
         )
-        log(
-            f"  results {files[0]}"
-            + (f"  (+ {len(files) - 1} files in data/: {', '.join(formats)})" if formats else "")
-        )
+        log(f"  results {files[0]}")
+        if results_table != "none":
+            log(f"  table   {files.pop(1).name}")
+        if formats:
+            log(f"          (+ {len(files) - 1} more files: {', '.join(formats)})")
     files = [master_path(out)]
     viewer_path = write_viewer(res, out / "viewer.html", figures=made) if viewer else None
     if viewer_path:

@@ -16,7 +16,7 @@ import h5py
 import numpy as np
 
 from clg_sam import SimulationResult, load_case, load_results, viz
-from clg_sam.io import export_paraview, read_input, write_outputs
+from clg_sam.io import export_paraview, export_results_table, read_input, write_outputs
 
 HERE = Path(__file__).parent
 CASES = [
@@ -49,10 +49,13 @@ def run_or_load(name: str) -> tuple[dict[str, SimulationResult], Path]:
     if RERUN or not h5.exists() or not same_input(h5, data):
         print(f"{name}: simulating ...")
         results = viz.run_backends(case.config, backends=case.engines)
-        write_outputs(results, out, case=case)
+        write_outputs(results, out, case=case, results_table=case.output.results_table)
     else:
         print(f"{name}: loading {h5.name}")
         results = load_results(h5)
+        if case.output.results_table != "none":
+            table = out / "results_table.csv"
+            export_results_table(results[case.primary_engine], table, case.output.results_table)
     return results, out
 
 

@@ -468,6 +468,8 @@ def test_step_by_step_equals_run_and_travel_time() -> None:
     for period in cfg.periods:
         sim.advance(period)
         assert sim.result().time[-1] == pytest.approx(sim.time)
+        assert sim.state is not None
+        np.testing.assert_array_equal(sim.result().node_enthalpy[-1], sim.state.enthalpy)
     step = sim.result()
     np.testing.assert_allclose(step.outlet_temperature, full.outlet_temperature, atol=1e-6)
     assert step.period_names == full.period_names

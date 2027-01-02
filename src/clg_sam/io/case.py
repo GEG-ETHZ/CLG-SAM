@@ -87,6 +87,7 @@ TIME_UNITS = {
 }
 DEFAULT_TIMES = ("1 day", "1 month", "6 months", "1 year", "10 years")  # times = "auto"
 TIME_KEYWORDS = ("auto", "period_ends", "end")
+DEFAULT_RESULTS_TABLE = "1 month"  # interval between the rows of results_table.csv
 
 
 def parse_time(value: float | str) -> float:
@@ -285,6 +286,7 @@ class OutputSpec:
     report: bool = False
     auto_sections: bool = True
     times: Any = "auto"  # "auto" | "period_ends" | "end" | list of times (days or e.g. "6 months")
+    results_table: Any = DEFAULT_RESULTS_TABLE  # "none" | interval (days or "1 month") | list of times
     section_resolution: int = 121
     custom_sections: list[SectionSpec] = field(default_factory=list)
     runtime_benchmark: bool = True
@@ -688,34 +690,62 @@ def _fluid(table: _Table, key: str) -> str | ConstantProperties:
 def _output_times(out: _Table, base: Path) -> str | list[float | str]:
     """``output.times``: a keyword, a list of times, or a CSV file of times (relative to the input file)."""
     times = out.get("times", "auto", kind=object)
-    where = f"{out._where('times')}"
     if isinstance(times, str) and times.strip().lower() in TIME_KEYWORDS:
         return times.strip().lower()
-    if isinstance(times, str) and times.strip().lower().endswith(".csv"):
+    if _is_time(times):
+        times = [times]
+    return _time_list(out, "times", times, base, f"one of {list(TIME_KEYWORDS)}") or "auto"
+
+
+def _output_results_table(out: _Table, base: Path) -> float | str | list[float | str]:
+    """``output.results_table``: "none", an interval, a list of times, or a CSV file of times."""
+    times = out.get("results_table", DEFAULT_RESULTS_TABLE, kind=object)
+    if isinstance(times, str) and times.strip().lower() == "none":
+        return "none"
+    if _is_time(times):  # one time is the interval between the rows
+        try:
+            parse_time(times)
+        except ValueError as exc:
+            out.problems.append(f"'{out._where('results_table')}': {exc}")
+            return DEFAULT_RESULTS_TABLE
+        return cast("float | str", times)
+    choices = '"none", an interval such as "1 month"'
+    return _time_list(out, "results_table", times, base, choices) or DEFAULT_RESULTS_TABLE
+
+
+def _is_time(value: Any) -> bool:
+    """Whether ``value`` is one number or text, not the name of a CSV file."""
+    if isinstance(value, str):
+        return not value.strip().lower().endswith(".csv")
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _time_list(out: _Table, key: str, times: Any, base: Path, choices: str) -> list[float | str] | None:
+    """Checked list of times at ``key``, given as a list or a CSV file; ``None`` if it has problems."""
+    where = out._where(key)
+    if isinstance(times, str):
         csv_path = Path(times.strip())
         csv_path = csv_path if csv_path.is_absolute() else base / csv_path
         try:
             times = read_times_csv(csv_path)
         except OSError:
             out.problems.append(f"'{where}': cannot read the file {csv_path}")
-            return "auto"
+            return None
         except ValueError as exc:
             out.problems.append(f"'{where}' ({csv_path.name}): {exc}")
-            return "auto"
+            return None
         if not times:
             out.problems.append(f"'{where}': {csv_path.name} holds no times")
-            return "auto"
-    elif isinstance(times, (str, int, float)) and not isinstance(times, bool):
-        times = [times]
+            return None
     if not isinstance(times, list) or not times:
-        out.problems.append(f"'{where}' must be one of {list(TIME_KEYWORDS)}, a list of times or a .csv file")
-        return "auto"
+        out.problems.append(f"'{where}' must be {choices}, a list of times or a .csv file")
+        return None
     for value in times:
         try:
             parse_time(value)
         except ValueError as exc:
             out.problems.append(f"'{where}': {exc}")
-            return "auto"
+            return None
     return list(times)
 
 
@@ -879,6 +909,7 @@ def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]
         out.problems.append('\'output.figures\' must be "key", "all", "none" or a list of figure names')
         figs = FIGURES
     times = _output_times(out, base)
+    results_table = _output_results_table(out, base)
     sec = out.table("sections")
     if sec.has("times"):
         sec.used.add("times")
@@ -911,6 +942,7 @@ def _build_case(root: _Table, base: Path, path: Path | None, raw: dict[str, Any]
         report=out.get("report", False, kind=bool),
         auto_sections=sec.get("auto", True, kind=bool),
         times=times,
+        results_table=results_table,
         section_resolution=sec.get("resolution", 121, kind=int, min=11, max=1001),
         custom_sections=custom,
         runtime_benchmark=rt.get("kernel_benchmark", True, kind=bool),

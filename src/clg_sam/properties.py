@@ -17,6 +17,7 @@ verification against analytical solutions and the reference SBT v1 model.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -104,6 +105,44 @@ class FluidProperties:
     def critical_point(self) -> tuple[float, float]:
         """(critical pressure [Pa], critical temperature [degC])."""
         return self._heos_state.p_critical(), self._heos_state.T_critical() - KELVIN
+
+    def two_phase(self, pressure: NDArray[np.float64], enthalpy: NDArray[np.float64]) -> NDArray[np.bool_]:
+        """Where the fluid is liquid and vapour together, from ``pressure`` [Pa] and ``enthalpy`` [J/kg].
+
+        True between the enthalpies of saturated liquid and vapour. These are tabulated once per fluid
+        at 400 temperatures from the triple to the critical point, closer together towards the critical
+        point, and interpolated in log(pressure) (error below 0.5 kJ/kg for water and CO2).
+        Temperatures that CoolProp cannot resolve (some refrigerant blends, near the critical point)
+        are left out.
+        """
+        out = np.zeros(pressure.shape, dtype=bool)
+        below_critical = pressure < self._heos_state.p_critical()
+        if not below_critical.any():
+            return out
+        if not hasattr(self, "_saturation_table"):
+            state = self._heos_state
+            critical_temperature = state.T_critical()
+            lowest_temperature = max(state.Ttriple(), state.Tmin())
+            distance = np.linspace(1.0, 0.0, 400, endpoint=False) ** 3
+            rows = []
+            for temperature in critical_temperature - (critical_temperature - lowest_temperature) * distance:
+                try:
+                    state.update(CP.QT_INPUTS, 0.0, temperature)
+                    saturation_pressure, liquid_enthalpy = state.p(), state.hmass()
+                    state.update(CP.QT_INPUTS, 1.0, temperature)
+                except ValueError:
+                    continue
+                rows.append((math.log(saturation_pressure), liquid_enthalpy, state.hmass()))
+            # log of the saturation pressure [Pa], enthalpy of saturated liquid and vapour [J/kg]
+            self._saturation_table = np.array(rows).T
+        log_pressure, liquid, vapour = self._saturation_table
+        log_point_pressure, point_enthalpy = np.log(pressure[below_critical]), enthalpy[below_critical]
+        out[below_critical] = (
+            (log_point_pressure >= log_pressure[0])  # no liquid below the triple pressure
+            & (point_enthalpy > np.interp(log_point_pressure, log_pressure, liquid))
+            & (point_enthalpy < np.interp(log_point_pressure, log_pressure, vapour))
+        )
+        return out
 
     def _update_from_temperature(
         self, pressure: float, temperature_kelvin: float
@@ -275,6 +314,14 @@ class ConstantProperties:
     def critical_point(self) -> tuple[float, float]:
         """(NaN, NaN): an incompressible fluid has no critical point."""
         return float("nan"), float("nan")
+
+    def two_phase(
+        self,
+        pressure: NDArray[np.float64],
+        enthalpy: NDArray[np.float64],  # noqa: ARG002 (FluidProperties interface)
+    ) -> NDArray[np.bool_]:
+        """False everywhere: an incompressible fluid does not boil."""
+        return np.zeros(pressure.shape, dtype=bool)
 
     @property
     def temperature_bounds(self) -> tuple[float, float]:

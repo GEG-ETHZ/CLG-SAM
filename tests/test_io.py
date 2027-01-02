@@ -1,5 +1,6 @@
 """Input files: templates, validation messages, all formats, and an end-to-end run from a file."""
 
+import csv
 import importlib.metadata
 import json
 import os
@@ -10,10 +11,19 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
-from clg_sam import CoaxialWell, MultilateralULoop, Simulator
+from clg_sam import (
+    CoaxialWell,
+    MultilateralULoop,
+    OperatingPeriod,
+    RockProperties,
+    SimulationConfig,
+    Simulator,
+)
 from clg_sam.cli import main as cli
+from clg_sam.geometry import build_network
 from clg_sam.io import (
     InputError,
+    export_results_table,
     load_case,
     load_results,
     read_input,
@@ -23,6 +33,8 @@ from clg_sam.io import (
     write_template,
 )
 from clg_sam.io.case import parse_time
+from clg_sam.io.outputs import _interpolation_weights, _table_points, _table_rows
+from clg_sam.properties import make_properties
 from clg_sam.workflow import run_case
 
 
@@ -215,6 +227,235 @@ def test_output_times(tmp_path: Path) -> None:
         load_case(d, base_dir=tmp_path)
 
 
+def test_results_table_input(tmp_path: Path) -> None:
+    """output.results_table takes an interval, a list, a CSV file or "none", and reports mistakes."""
+    d = _small("coaxial")
+    del d["output"]["results_table"]
+    assert load_case(d, base_dir=tmp_path).output.results_table == "1 month"
+    (tmp_path / "times.csv").write_text("time\n1 day\n3 months\n", encoding="utf-8")
+    for value, expected in (
+        ("1 year", "1 year"),
+        (30, 30),
+        ("None", "none"),
+        ([5, "6 months"], [5, "6 months"]),
+        ("times.csv", ["1 day", "3 months"]),
+    ):
+        d["output"]["results_table"] = value
+        assert load_case(d, base_dir=tmp_path).output.results_table == expected
+    for bad, message in (
+        ("1 mont", "'output.results_table': not a time: '1 mont'"),
+        (0, "must be positive"),
+        (["6 monts"], "not a time: '6 monts'"),
+        ([], "an interval such as"),
+        (True, "an interval such as"),
+        ("missing.csv", "'output.results_table': cannot read the file"),
+    ):
+        d["output"]["results_table"] = bad
+        with pytest.raises(InputError, match=message):
+            load_case(d, base_dir=tmp_path)
+
+
+def test_results_table_rows() -> None:
+    """Nearest steps, no duplicates, the end always last, and no cost for absurdly short intervals."""
+    day = 86400.0
+    time = np.array([1.0, 2.0, 4.0, 8.0, 10.0]) * day
+    assert _table_rows(time, 1).tolist() == [0, 1, 2, 3, 4]
+    assert _table_rows(time, 4).tolist() == [2, 3, 4]
+    assert _table_rows(time, "1 year").tolist() == [4]
+    assert _table_rows(time, 1e-12).tolist() == [0, 1, 2, 3, 4]  # 1e13 requests
+    assert _table_rows(time, [7, "2 days", 2.1, 9999]).tolist() == [1, 3, 4]
+    assert _table_rows(time, [9999]).tolist() == [4]
+    assert _table_rows(time[:1], "1 hour").tolist() == [0]
+    # the same steps as a search over every request
+    time = np.cumsum(np.random.default_rng(1).uniform(0.1, 3.0, 200)) * day
+    for interval in (0.3, 1.7, 11.0):
+        requests = np.arange(interval * day, time[-1], interval * day)
+        nearest = np.abs(time[:, None] - requests).argmin(axis=0)
+        assert _table_rows(time, interval).tolist() == sorted({*nearest.tolist(), time.size - 1})
+
+
+def _read_table(path: Path) -> list[dict[str, str]]:
+    with open(path, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+@pytest.mark.parametrize("kind, fluid", [("u-loop", "Water"), ("coaxial", "CO2"), ("coaxial", "constant")])
+def test_results_table_values(kind: str, fluid: str, tmp_path: Path) -> None:
+    """The table agrees with the result arrays, the energy balance and the saved results."""
+    d = _small(kind)
+    for period in d["periods"]:
+        period["inlet_pressure_bar"] = 90.0
+        period["mass_flow_kg_s"] = min(period["mass_flow_kg_s"], 5.0)
+        period["fluid"] = fluid
+        if fluid == "constant":
+            period["fluid"] = {
+                "density_kg_m3": 1000.0,
+                "heat_capacity_J_kgK": 4200.0,
+                "viscosity_Pa_s": 6e-4,
+                "conductivity_W_mK": 0.65,
+            }
+    d["output"] = {"directory": str(tmp_path / "out"), "results_table": "1 hour", "sections": {"auto": False}}
+    res = run_case(load_case(d, base_dir=tmp_path), verbose=False)
+    r, net = res.primary, res.primary.network
+    rows = _read_table(tmp_path / "out" / "results_table.csv")
+    assert len(rows) == r.time.size  # the interval is shorter than the time step
+
+    def column(name: str) -> np.ndarray:
+        return np.array([float(row[name] or "nan") for row in rows])
+
+    np.testing.assert_allclose(column("time_days"), r.time / 86400, rtol=1e-7)
+    np.testing.assert_allclose(column("outlet_temperature_C"), r.outlet_temperature, rtol=1e-7)
+    flowing = r.mass_flow > 0
+    power = (
+        column("mass_flow_kg_s") * 1e3 * (column("outlet_enthalpy_kJ_kg") - column("inlet_enthalpy_kJ_kg"))
+    )
+    np.testing.assert_allclose(power[flowing], r.fluid_heat_flow[flowing], rtol=1e-5, atol=1.0)
+    # the enthalpies are those of the solver, and consistent with the temperatures
+    np.testing.assert_allclose(
+        column("outlet_enthalpy_kJ_kg"), r.node_enthalpy[:, net.outlet_node] / 1e3, rtol=1e-7
+    )
+    properties = make_properties(r.config.periods[0].fluid, r.config.property_backend)
+    np.testing.assert_allclose(
+        properties.state_from_enthalpy(r.outlet_pressure, r.node_enthalpy[:, net.outlet_node]).temperature,
+        r.outlet_temperature,
+        atol=1e-9,
+    )
+    assert r.two_phase() == (0, [])
+    assert np.isnan(column("inlet_temperature_C")[~flowing]).all()  # nothing is injected during shut-in
+    assert np.isfinite(column("inlet_pressure_bar")).all()
+
+    toe = net.cell_downstream_node[net.branches[0].cells[-1]]
+    np.testing.assert_allclose(
+        column("bottom_hole_fluid_temperature_C"), r.node_temperature[:, toe], rtol=1e-7
+    )
+    np.testing.assert_allclose(
+        column("bottom_hole_fluid_pressure_bar"), r.node_pressure[:, toe] / 1e5, rtol=1e-7
+    )
+    np.testing.assert_allclose(
+        column("bottom_hole_fluid_enthalpy_kJ_kg"), r.node_enthalpy[:, toe] / 1e3, rtol=1e-7
+    )
+    if kind == "u-loop":
+        lateral = net.branches[1]
+        end = net.cell_downstream_node[lateral.cells[-1]]
+        np.testing.assert_allclose(
+            column("lateral-1_start_fluid_temperature_C"), column("bottom_hole_fluid_temperature_C")
+        )
+        np.testing.assert_allclose(
+            column("lateral-1_end_fluid_temperature_C"), r.node_temperature[:, end], rtol=1e-7
+        )
+        np.testing.assert_allclose(
+            column("lateral-1_end_rock_wall_temperature_C"),
+            r.rock_wall_temperature[:, net.cell_rock_element[lateral.cells[-1]]],
+            rtol=1e-7,
+        )
+        flows = [column(f"{b.name}_mass_flow_kg_s") for b in net.branches if b.name.startswith("lateral")]
+        np.testing.assert_allclose(np.sum(flows, axis=0), r.mass_flow, rtol=1e-6)
+    else:
+        assert any("annulus-down_horizontal_middle_fluid_temperature_C" in row for row in rows)
+    loaded = export_results_table(load_results(res.master)["NumPy"], tmp_path / "loaded.csv", "1 hour")
+    for row, loaded_row in zip(rows, _read_table(loaded)):
+        assert row["period"] == loaded_row["period"]
+        assert [float(v or 0) for k, v in row.items() if k != "period"] == pytest.approx(
+            [float(v or 0) for k, v in loaded_row.items() if k != "period"], rel=1e-6
+        )
+
+
+def test_two_phase_fluid(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Boiling CO2: a warning, and the enthalpies of the solver, which temperature does not give."""
+    import dataclasses
+
+    day = 86400.0
+    well = CoaxialWell(np.array([[0.0, 0, 0], [0, 0, -2000], [1500, 0, -2000]]), flow="CXA")
+    period = OperatingPeriod("circulation", 10 * day, "CO2", 10.0, 30.0, 72e5)
+    case = load_case(_small("coaxial"), base_dir=tmp_path)
+    case = dataclasses.replace(
+        case, config=SimulationConfig(well, RockProperties(), [period], day, backend="NumPy")
+    )
+    res = run_case(case, output_dir=tmp_path / "out")
+    r, net = res.primary, res.primary.network
+    assert r.two_phase() == (10, ["tube-up"])
+    assert "liquid and vapour together in 10 of 10 steps (tube-up)" in capsys.readouterr().out
+    convergence = read_results(res.master)["NumPy"]["summary"]["attrs"]["convergence"]
+    assert convergence["two_phase_steps"] == 10 and convergence["two_phase_branches"] == ["tube-up"]
+
+    rows = _read_table(tmp_path / "out" / "results_table.csv")
+    inlet, outlet = (float(rows[-1][f"{end}_enthalpy_kJ_kg"]) for end in ("inlet", "outlet"))
+    assert outlet == pytest.approx(r.node_enthalpy[-1, net.outlet_node] / 1e3, rel=1e-7)
+    assert 10.0 * 1e3 * (outlet - inlet) == pytest.approx(r.fluid_heat_flow[-1], abs=1.0)
+    from_temperature = make_properties("CO2").enthalpy(r.outlet_pressure[-1:], r.outlet_temperature[-1:])
+    assert abs(outlet - from_temperature[0] / 1e3) > 1.0
+
+    loaded = load_results(res.master)["NumPy"]
+    np.testing.assert_allclose(loaded.node_enthalpy, r.node_enthalpy, rtol=1e-12)
+    assert loaded.two_phase() == r.two_phase()
+
+
+def test_two_phase_limits() -> None:
+    """Between the saturation enthalpies of CoolProp, from the triple to the critical pressure."""
+    import CoolProp.CoolProp as CP  # noqa: N817 (the usual CoolProp alias)
+
+    for fluid in ("Water", "CO2"):
+        properties = make_properties(fluid)
+        critical_pressure = CP.PropsSI("Pcrit", fluid)
+        pressure = critical_pressure * np.array([0.1, 0.3, 0.7, 0.9, 0.99, 0.999])
+        liquid, vapour = (CP.PropsSI("H", "P", pressure, "Q", quality, fluid) for quality in (0, 1))
+        for enthalpy, expected in (
+            (liquid - 200.0, False),
+            (liquid + 200.0, True),
+            (vapour - 200.0, True),
+            (vapour + 200.0, False),
+        ):
+            assert (properties.two_phase(pressure, enthalpy) == expected).all()
+        between = 0.5 * (liquid + vapour)
+        assert not properties.two_phase(np.full(6, 1.001 * critical_pressure), between).any()
+        assert not properties.two_phase(np.full(6, 0.5 * CP.PropsSI("ptriple", fluid)), between).any()
+
+    # a blend for which CoolProp finds no saturation state at some temperatures near the critical point
+    pressure = np.full(3, 30e5)
+    liquid, vapour = (CP.PropsSI("H", "P", pressure, "Q", quality, "R410A") for quality in (0, 1))
+    enthalpy = np.array([liquid[0] - 2e3, 0.5 * (liquid[1] + vapour[1]), vapour[2] + 2e3])
+    assert make_properties("R410A").two_phase(pressure, enthalpy).tolist() == [False, True, False]
+
+
+def test_results_file_without_enthalpy(tmp_path: Path) -> None:
+    """A file of version 0.1.0 loads and plots; only the enthalpies in the table are empty."""
+    import h5py
+
+    from clg_sam import viz
+
+    d = _small("coaxial")
+    d["output"] = {"directory": str(tmp_path / "out"), "sections": {"auto": False}}
+    res = run_case(load_case(d, base_dir=tmp_path), verbose=False)
+    table = _read_table(export_results_table(res.primary, tmp_path / "new.csv", 1))
+    with h5py.File(res.master, "r+") as h5file:
+        del h5file["NumPy/fields/fluid_enthalpy_kJ_kg"]
+    loaded = load_results(res.master)
+    assert np.isnan(loaded["NumPy"].node_enthalpy).all() and loaded["NumPy"].two_phase() == (None, [])
+    viz.full_report(loaded, tmp_path / "plots", write_data=False)
+    for row, old_row in zip(
+        table, _read_table(export_results_table(loaded["NumPy"], tmp_path / "old.csv", 1))
+    ):
+        for name, value in row.items():
+            if "enthalpy" in name:
+                assert old_row[name] == ""
+            elif name != "period" and value:
+                assert float(old_row[name]) == pytest.approx(float(value), rel=1e-6)
+
+
+@pytest.mark.parametrize("flow", ["CXA", "CXC"])
+def test_results_table_points_of_a_coaxial_well(flow: str) -> None:
+    """Bottom hole at the far end; the middle of the horizontal part lies between two nodes."""
+    well = CoaxialWell(np.array([[0, 0, 0], [0, 0, -1000], [500, 0, -1000]]), flow=flow)
+    net = build_network(well)
+    points = {name: position for name, _, position in _table_points(net)}
+    annulus = "annulus-down" if flow == "CXA" else "annulus-up"
+    assert points == pytest.approx({"bottom_hole": 1500.0, f"{annulus}_horizontal_middle": 1250.0})
+    vertical = build_network(CoaxialWell(np.array([[0.0, 0, 0], [0, 0, -1000]]), flow=flow))
+    assert [name for name, _, _ in _table_points(vertical)] == ["bottom_hole"]
+    weights = _interpolation_weights(np.array([30.0, 20.0, 10.0]), 22.5)
+    assert weights @ [3.0, 2.0, 1.0] == pytest.approx(2.25)
+
+
 def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "case.yaml"
     assert cli(["init", str(path), "--type", "coaxial"]) == 0
@@ -232,8 +473,13 @@ def test_cli_init_check_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         "data",
         "figures",
         "out.h5",
+        "results_table.csv",
     ]
-    d["output"] = {"directory": "out2", "times": ["6 hours"]}  # the master file and nothing else
+    d["output"] = {  # the master file and nothing else
+        "directory": "out2",
+        "times": ["6 hours"],
+        "results_table": "none",
+    }
     small.write_text(json.dumps(d), encoding="utf-8")
     assert cli(["run", str(small), "-q"]) == 0
     assert [path.name for path in (tmp_path / "out2").iterdir()] == ["out2.h5"]

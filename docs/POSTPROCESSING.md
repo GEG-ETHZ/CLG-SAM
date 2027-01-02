@@ -111,11 +111,11 @@ viz.plot_section(results, cross, "cross.png", times=[5, "3 weeks"])  # days, or 
 
 ## 4. The master output file
 
-Every run writes **one HDF5 file** with everything in it: `output/<case>/<case>.h5`. From Python:
+Every run writes **one HDF5 file** with everything in it, `output/<case>/<case>.h5`, and a CSV table of the key results ([below](#the-results-table)). From Python:
 
 ```python
 from clg_sam.io import write_outputs
-write_outputs(results, "output/my_case")            # -> output/my_case/my_case.h5
+write_outputs(results, "output/my_case")            # -> output/my_case/my_case.h5, results_table.csv
 ```
 
 | group | contents |
@@ -125,9 +125,9 @@ write_outputs(results, "output/my_case")            # -> output/my_case/my_case.
 | `/network/nodes`, `/cells`, `/rock_elements`, `/branches` | geometry and topology: coordinates, along-hole position, cell areas and diameters, rock elements, undisturbed geotherm |
 | `/<engine>/time` | `time_s`, `time_days`, `period` (+ attributes `period_names`, `period_fluids`) |
 | `/<engine>/wellhead` | `inlet_temperature_C`, `outlet_temperature_C`, `inlet_pressure_bar`, `outlet_pressure_bar`, `mass_flow_kg_s`, `rock_heat_flow_W`, `fluid_heat_flow_W`, `fluid_storage_heat_flow_W`, `cumulative_rock_heat_MWh`, `travel_time_h` (+ `_min_h`, `_max_h`), `flow_fraction` |
-| `/<engine>/fields` | `fluid_temperature_C`, `fluid_pressure_bar` [steps × nodes]; `rock_wall_temperature_C`, `rock_heat_flux_W_m` [steps × elements] |
+| `/<engine>/fields` | `fluid_temperature_C`, `fluid_pressure_bar`, `fluid_enthalpy_kJ_kg` [steps × nodes]; `rock_wall_temperature_C`, `rock_heat_flux_W_m` [steps × elements] |
 | `/<engine>/solver` | `iterations`, `converged` per step |
-| `/<engine>/summary` (attributes) | energy balance, final state, convergence, timings, all options |
+| `/<engine>/summary` (attributes) | energy balance, final state, convergence (with `two_phase_steps` and `two_phase_branches`, see below), timings, all options |
 | `/sections/<name>` | `points_m`, `s_u_m`, `s_v_m`, `steps`, `time_days`, `temperature_C` and `temperature_difference_K` [times × nv × nu] |
 | `/comparison` (attributes) | engine agreement and kernel timings |
 
@@ -142,13 +142,64 @@ d["Rust"]["summary"]["attrs"]["energy_balance"]
 
 or with h5py directly (`h5py.File(path)["Rust/wellhead/outlet_temperature_C"][:]`), HDFView, MATLAB `h5read` or ParaView.
 
+**Liquid and vapour together.** The model is for single-phase flow: its friction and heat-transfer correlations are not reliable where the fluid boils or condenses ([METHODOLOGY.md](METHODOLOGY.md#42-fluid-properties)). If that happens anywhere in the wells, `clg-sam run` prints a warning with the number of time steps and the branches, and `convergence` in the summary holds them as `two_phase_steps` and `two_phase_branches` (0 and an empty list otherwise). In Python: `result.two_phase()`.
+
+**Files written by version 0.1.0** do not hold the fluid enthalpy. They load and plot as before; the enthalpies are then NaN, the enthalpy columns of the results table empty, and `two_phase_steps` is null. Run the case again to get them.
+
+### The results table
+
+Every run also writes `output/<case>/results_table.csv`, next to the master file: the key results of the primary engine at chosen times, one row per time, to open in Excel, pandas or MATLAB. `results_table` under `output` sets the rows:
+
+| `results_table` | rows |
+|---|---|
+| `"1 month"` (default), `"1 year"`, `30` | one every interval, as a number of days or with a unit (hour, day, week, month, year) |
+| `[5, "6 months", "2 years"]` | one at each listed time |
+| `"times.csv"` | one at each time of a CSV file with one time per row (path relative to the input file) |
+| `"none"` | no table |
+
+A single value is an interval; for one single time write a list, `["5 years"]`. Each row holds the time step nearest to the requested time and states the time of that step. Times after the end of the run are left out, the end of the run is always the last row, and a step is never repeated: an interval shorter than the time step gives one row per step. `clg-sam plot` only draws and does not write the table. From Python, also for saved results:
+
+```python
+from clg_sam.io import export_results_table, load_results
+results = load_results("output/my_case/my_case.h5")
+export_results_table(results["Rust"], "yearly.csv", times="1 year")     # or a list: [5, "6 months"]
+```
+
+The columns, always in this order:
+
+| column | meaning |
+|---|---|
+| `time_days`, `time_years` | end of the time step (a year is 365.25 days) |
+| `period` | operating period of the step; a row at a switch of operation belongs to the period that ends there |
+| `mass_flow_kg_s` | loop mass flow |
+| `inlet_temperature_C`, `inlet_pressure_bar`, `inlet_enthalpy_kJ_kg` | fluid at the injection wellhead |
+| `outlet_temperature_C`, `outlet_pressure_bar`, `outlet_enthalpy_kJ_kg` | fluid at the production wellhead |
+| `rock_heat_flow_W` | heat from the rock into the fluid (negative while charging) |
+| `fluid_heat_flow_W` | thermal power at the wellheads: mass flow × (outlet − inlet enthalpy) |
+| `cumulative_rock_heat_MWh` | heat from the rock since the start of the run, summed over every time step |
+| `bottom_hole_…` | the four quantities below at the bottom of the injector; coaxial: at the far end of the well |
+| `<lateral>_mass_flow_kg_s` | U-loop: mass flow of the lateral, e.g. `lateral-1_mass_flow_kg_s` |
+| `<lateral>_start_…`, `<lateral>_middle_…`, `<lateral>_end_…` | U-loop: the four quantities where the lateral leaves the injector, half-way along its length, and where it reaches the producer, before the laterals mix |
+| `<annulus>_horizontal_middle_…` | coaxial, only if the well has a horizontal part: the four quantities half-way along it, e.g. `annulus-down_horizontal_middle_fluid_temperature_C` |
+
+The four quantities at each point:
+
+| ending | meaning |
+|---|---|
+| `_fluid_temperature_C`, `_fluid_pressure_bar`, `_fluid_enthalpy_kJ_kg` | at a node; between two nodes, interpolated linearly along the hole |
+| `_rock_wall_temperature_C` | rock temperature at the borehole wall. The model has one value per rock element, the one at its centre. In the middle it is interpolated linearly between the two nearest centres; the bottom hole and the start and end of a lateral take the nearest element of the same well or lateral, whose centre lies half an element (at most `max_segment_length_m` / 2) away. `bottom_hole` and the start of a lateral therefore share the fluid values but not the wall temperature: one is the last element of the injector, the other the first of the lateral |
+
+- **Coaxial wells:** these points are in the annulus, the channel in contact with the rock (`annulus-down` for CXA, `annulus-up` for CXC). The horizontal part is the longest stretch with an inclination of at least 80° from the vertical.
+- **Enthalpy** is the one the model solves for, so `mass_flow_kg_s` × (`outlet_enthalpy_kJ_kg` − `inlet_enthalpy_kJ_kg`) × 1000 gives `fluid_heat_flow_W`. Only differences have a meaning; the zero point is that of CoolProp (constant properties: 0 °C and 0 bar).
+- **Shut-in** (mass flow 0): `inlet_temperature_C` and `inlet_enthalpy_kJ_kg` are empty, because nothing is injected and the value in the input file is not that of a fluid in the well. `inlet_pressure_bar` is the pressure at which the injection wellhead is held. The outlet and all points in the wells give the resting fluid; `fluid_heat_flow_W` is 0, while `rock_heat_flow_W` continues.
+
 ### Optional plain-text exports
 
 For tools that cannot read HDF5, or for ParaView, add `formats: [csv, json, yaml, paraview]` under `output` (or `write_outputs(..., formats=("csv",))`). They go to `data/` next to the master file:
 
 | format | files |
 |---|---|
-| `csv` | `data/<engine>/wellhead.csv`, `network_nodes.csv`, `network_cells.csv`, `rock_elements.csv`, `fluid_temperature.csv`, `fluid_pressure.csv`, `rock_wall_temperature.csv`, `rock_heat_flux.csv`, `data/sections/<name>.csv` |
+| `csv` | `data/<engine>/wellhead.csv`, `network_nodes.csv`, `network_cells.csv`, `rock_elements.csv`, `fluid_temperature.csv`, `fluid_pressure.csv`, `fluid_enthalpy.csv`, `rock_wall_temperature.csv`, `rock_heat_flux.csv`, `data/sections/<name>.csv` |
 | `json` | `data/<engine>/summary.json`, `data/scene.json`, `comparison.json` |
 | `yaml` | `data/<engine>/summary.yaml` |
 | `paraview` | `paraview/wells.pvd` + `wells_NNNN.vtp` (well paths as lines; point data: fluid temperature, pressure, undisturbed temperature, `radius_m`; cell data: branch, flow fraction, rock-wall temperature, heat flux; up to 200 times) and `paraview/section_<name>.pvd` + `.vts` (rock `temperature_C` and `temperature_difference_K` on every section plane). Time is in days. From Python with saved results: `export_paraview(load_results(h5)["Rust"], "output/my_case")` |
@@ -181,7 +232,7 @@ The **key figures** are the wellhead conditions, energy per period, the well P a
 viz.full_report(results, "output/my_case")                 # figures="key" (default) or "all"
 ```
 
-This writes the master file `my_case.h5`, `figures/` and `report.md` (pass `write_data=False` to only draw, e.g. for loaded results). Open `report.md` in VS Code and press Cmd + Shift + V to view it. The command line does the same, with the choices taken from the input file (by default only the master file):
+This writes the master file `my_case.h5`, `results_table.csv`, `figures/` and `report.md` (pass `write_data=False` to only draw, e.g. for loaded results). Open `report.md` in VS Code and press Cmd + Shift + V to view it. The command line does the same, with the choices taken from the input file (by default only the master file and the results table):
 
 ```bash
 uv run clg-sam run my_case.yaml
@@ -200,10 +251,11 @@ uv run clg-sam run my_case.yaml
 | `fluid_heat_flow` | [steps] | ṁ·(h_out − h_in) [W] |
 | `fluid_storage_heat_flow` | [steps] | rate of change of the fluid energy stored in the wells [W] |
 | `travel_time`, `travel_time_min`, `travel_time_max` | [steps] | fluid travel time from the injector to the producer wellhead [s]: mean over the flow, fastest and slowest flow path (NaN while shut in) |
-| `node_temperature`, `node_pressure` | [steps × nodes] | fluid temperature [°C] and pressure [Pa] at every node |
+| `node_temperature`, `node_pressure`, `node_enthalpy` | [steps × nodes] | fluid temperature [°C], pressure [Pa] and specific enthalpy [J/kg] at every node |
 | `rock_wall_temperature`, `rock_heat_flux` | [steps × elements] | rock-wall temperature [°C] and heat flux [W/m] per rock element |
 | `branch_fractions` | [steps × branches] | flow fraction of every branch |
 | `iterations`, `converged` | [steps] | non-linear iterations and convergence flag |
 | `network` | – | geometry: `node_xyz`, `cell_upstream_node`, `cell_downstream_node`, `branches`, `rock_segments` |
 | `rock_temperature(points, step)` | – | rock temperature [°C] at any [M × 3] points |
+| `two_phase()` | – | number of time steps with liquid and vapour together in the wells, and the names of the branches where (§4) |
 | `energy_balance()` | – | energies [J] (`rock_heat_J`, `fluid_heat_J`, `fluid_storage_heat_J`, `rock_heat_<period>_J`) and the conservation residual |

@@ -116,6 +116,13 @@ def run_case(
             f"outlet temperature (end) = {result.outlet_temperature[-1]:.2f} degC"
             + (f", {bad} step(s) did not converge" if bad else "")
         )
+        two_phase_steps, branches = result.two_phase()
+        if two_phase_steps:
+            log(
+                f"  WARNING: liquid and vapour together in {two_phase_steps} of {result.time.size} steps "
+                f"({', '.join(branches)}): the model is single-phase, friction and heat transfer there are "
+                "not reliable; raise the inlet pressure to avoid it"
+            )
     out = Path(output_dir) if output_dir else case.output.directory
     primary = results[case.primary_engine] if case.primary_engine in results else next(iter(results.values()))
     output_spec = case.output
@@ -127,6 +134,7 @@ def run_case(
         sections="auto" if output_spec.auto_sections else [],
         extra_sections=_custom_sections(case, primary),
         times=output_spec.times,
+        results_table=output_spec.results_table,
         section_resolution=output_spec.section_resolution,
         figure_format=output_spec.figure_format,
         viewer=output_spec.viewer,

@@ -247,6 +247,11 @@ def load_results(path: str | Path, engines: Sequence[str] | None = None) -> dict
                 converged=engine_group["solver/converged"][()],
                 node_temperature=fields["fluid_temperature_C"][()],
                 node_pressure=fields["fluid_pressure_bar"][()] * 1e5,
+                node_enthalpy=(
+                    fields["fluid_enthalpy_kJ_kg"][()] * 1e3
+                    if "fluid_enthalpy_kJ_kg" in fields  # not in files of version 0.1.0
+                    else np.full(fields["fluid_temperature_C"].shape, np.nan)
+                ),
                 rock_heat_flux=rock_heat_flux,
                 rock_wall_temperature=fields["rock_wall_temperature_C"][()],
                 branch_fractions=wellhead["flow_fraction"][()],

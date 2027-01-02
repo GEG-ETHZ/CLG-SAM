@@ -1481,7 +1481,11 @@ def _thermosiphon_drive(result: SimulationResult, steps: Iterable[int]) -> Float
     zero = np.zeros(net.n_cells)
     drive = []
     for step in steps:
-        density = properties.density(result.node_pressure[step], result.node_temperature[step])
+        pressure, enthalpy = result.node_pressure[step], result.node_enthalpy[step]
+        if np.isnan(enthalpy).any():  # file of version 0.1.0
+            density = properties.density(pressure, result.node_temperature[step])
+        else:  # also right on the saturation line, where temperature does not give the density
+            density = properties.state_from_enthalpy(pressure, enthalpy).density
         mean_density = 0.5 * (density[net.cell_upstream_node] + density[net.cell_downstream_node])
         gravity_pressure_drop = mean_density * GRAVITY * net.cell_elevation_change
         hydraulics = CellHydraulics(mean_density, zero, zero, zero, gravity_pressure_drop, zero, zero)
